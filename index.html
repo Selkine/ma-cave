@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#29251f">
+  <title>Ma Cave</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="brand">🍷 MA CAVE</div>
+    <span class="subtitle">Mon inventaire personnel</span>
+  </header>
+
+  <main>
+    <section id="dashboard" class="page active">
+      <div class="welcome">
+        <p>BIENVENUE DANS</p>
+        <h1>Votre cave à vin</h1>
+        <span>Retrouvez et gérez facilement vos bouteilles.</span>
+      </div>
+
+      <div class="stats">
+        <article class="stat-card">
+          <span>Bouteilles en cave</span>
+          <strong id="totalBottles">0</strong>
+        </article>
+        <article class="stat-card">
+          <span>Références de vins</span>
+          <strong id="totalWines">0</strong>
+        </article>
+      </div>
+
+      <div class="section-heading">
+        <h2>Mes derniers vins</h2>
+        <button class="text-button" onclick="showPage('inventory')">
+          Tout voir →
+        </button>
+      </div>
+
+      <div id="recentWines" class="wine-list"></div>
+
+      <button class="primary-button" onclick="openModal()">
+        + Ajouter un vin
+      </button>
+    </section>
+
+    <section id="inventory" class="page">
+      <h1>Mon inventaire</h1>
+      <input id="searchInput" type="search"
+        placeholder="Rechercher un vin, domaine, région..."
+        oninput="renderWines()">
+      <div id="wineList" class="wine-list"></div>
+      <button class="primary-button" onclick="openModal()">
+        + Ajouter un vin
+      </button>
+    </section>
+
+    <section id="history" class="page">
+      <h1>Historique</h1>
+      <p class="muted">Les bouteilles consommées apparaîtront ici.</p>
+      <div id="historyList"></div>
+    </section>
+
+    <section id="settings" class="page">
+      <h1>Paramètres</h1>
+      <p class="muted">Les réglages et sauvegardes seront disponibles ici.</p>
+    </section>
+  </main>
+
+  <nav class="navigation">
+    <button class="nav-item active" onclick="showPage('dashboard', this)">
+      <span>⌂</span>Accueil
+    </button>
+    <button class="nav-item" onclick="showPage('inventory', this)">
+      <span>▤</span>Vins
+    </button>
+    <button class="nav-item" onclick="showPage('history', this)">
+      <span>◷</span>Historique
+    </button>
+    <button class="nav-item" onclick="showPage('settings', this)">
+      <span>⚙</span>Réglages
+    </button>
+  </nav>
+
+  <dialog id="wineModal">
+    <form id="wineForm">
+      <div class="modal-heading">
+        <h2>Ajouter un vin</h2>
+        <button type="button" class="close-button"
+          onclick="closeModal()">×</button>
+      </div>
+
+      <label>Nom du vin *
+        <input name="name" required placeholder="Ex : Château Margaux">
+      </label>
+
+      <label>Domaine
+        <input name="domain" placeholder="Nom du domaine">
+      </label>
+
+      <label>Région
+        <input name="region" placeholder="Ex : Bordeaux">
+      </label>
+
+      <label>Millésime
+        <input name="vintage" type="number" min="1900" max="2100"
+          placeholder="Ex : 2020">
+      </label>
+
+      <label>Couleur
+        <select name="color">
+          <option value="Rouge">Rouge</option>
+          <option value="Blanc">Blanc</option>
+          <option value="Rosé">Rosé</option>
+          <option value="Champagne">Champagne</option>
+        </select>
+      </label>
+
+      <label>Quantité
+        <input name="quantity" type="number" min="1" value="1" required>
+      </label>
+
+      <label>Emplacement
+        <input name="location" placeholder="Ex : Étagère 1, casier 3">
+      </label>
+
+      <label>Fin de garde estimée
+        <input name="endDate" type="date">
+      </label>
+
+      <label>Commentaires
+        <textarea name="comments" rows="4"
+          placeholder="Notes de dégustation, occasion, prix, accords mets-vins..."></textarea>
+      </label>
+
+      <label>Photo de la bouteille
+        <input name="photo" type="file" accept="image/*">
+      </label>
+
+      <button type="submit" class="primary-button">
+        Enregistrer le vin
+      </button>
+    </form>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>

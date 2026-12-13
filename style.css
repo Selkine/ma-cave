@@ -1,0 +1,298 @@
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  --background: #f5f3ef;
+  --surface: #ffffff;
+  --dark: #29251f;
+  --wine: #762f3d;
+  --text: #302d29;
+  --muted: #89847d;
+  --border: #e8e4de;
+}
+
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--text);
+  font-family: Arial, sans-serif;
+  padding-bottom: 90px;
+}
+
+.topbar {
+  background: var(--dark);
+  color: white;
+  padding: 22px 20px;
+}
+
+.brand {
+  font-size: 21px;
+  font-weight: bold;
+  letter-spacing: 2px;
+}
+
+.subtitle {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #c9c1b6;
+}
+
+main {
+  max-width: 700px;
+  margin: auto;
+  padding: 22px 18px;
+}
+
+.page {
+  display: none;
+}
+
+.page.active {
+  display: block;
+}
+
+.welcome {
+  padding: 22px 0;
+}
+
+.welcome p {
+  color: var(--wine);
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: bold;
+}
+
+h1 {
+  font-size: 28px;
+  margin: 8px 0;
+}
+
+h2 {
+  font-size: 18px;
+}
+
+.welcome span,
+.muted {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 20px 0 30px;
+}
+
+.stat-card {
+  background: var(--surface);
+  padding: 20px 15px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+}
+
+.stat-card span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat-card strong {
+  display: block;
+  font-size: 30px;
+  margin-top: 12px;
+  color: var(--wine);
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.text-button {
+  border: 0;
+  background: none;
+  color: var(--wine);
+  cursor: pointer;
+}
+
+.wine-list {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+}
+
+.wine-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.wine-photo {
+  width: 65px;
+  height: 85px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: #e9e3dc;
+}
+
+.wine-placeholder {
+  width: 65px;
+  height: 85px;
+  border-radius: 8px;
+  background: #eee8e2;
+  display: grid;
+  place-items: center;
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.wine-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.wine-info h3 {
+  font-size: 15px;
+  margin: 0 0 7px;
+}
+
+.wine-info p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 4px 0;
+}
+
+.primary-button {
+  width: 100%;
+  border: 0;
+  border-radius: 10px;
+  background: var(--wine);
+  color: white;
+  padding: 15px;
+  font-size: 15px;
+  font-weight: bold;
+  cursor: pointer;
+  margin-top: 12px;
+}
+
+input, select {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin-top: 7px;
+  font-size: 14px;
+  background: white;
+}
+
+#searchInput {
+  margin: 20px 0 5px;
+}
+
+.navigation {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  padding: 10px 2px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.nav-item {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.nav-item span {
+  font-size: 22px;
+}
+
+.nav-item.active {
+  color: var(--wine);
+  font-weight: bold;
+}
+
+dialog {
+  width: min(90%, 450px);
+  max-height: 85vh;
+  overflow-y: auto;
+  border: none;
+  border-radius: 14px;
+  padding: 22px;
+}
+
+dialog::backdrop {
+  background: rgba(0,0,0,0.5);
+}
+
+.modal-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.close-button {
+  border: none;
+  background: none;
+  font-size: 28px;
+  cursor: pointer;
+}
+
+#wineForm label {
+  display: block;
+  font-size: 13px;
+  font-weight: bold;
+  margin-top: 14px;
+}
+
+@media (min-width: 700px) {
+  .navigation {
+    max-width: 700px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 1px solid var(--border);
+    border-radius: 12px 12px 0 0;
+  }
+}
+
+.wine-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.wine-actions button {
+  background: #f0ece7;
+  border: 0;
+  border-radius: 6px;
+  padding: 8px 10px;
+  color: #762f3d;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.wine-actions button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
