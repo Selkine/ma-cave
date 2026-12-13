@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ma-cave-v1";
+const CACHE_NAME = "ma-cave-selkine-v2";
 
 const FILES_TO_CACHE = [
   "./",
@@ -19,14 +19,17 @@ self.addEventListener("install", event => {
   self.skipWaiting();
 });
 
-// Activation : supprimer les anciennes versions du cache.
+// Activation : supprimer uniquement les anciens caches de Ma Cave.
 self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys => {
+      const oldMaCaveCaches = keys.filter(key =>
+        key === "ma-cave-v1" ||
+        key.startsWith("ma-cave-selkine-")
+      );
+
       return Promise.all(
-        keys
-          .filter(key => key !== CACHE_NAME)
-          .map(key => caches.delete(key))
+        oldMaCaveCaches.map(key => caches.delete(key))
       );
     })
   );
