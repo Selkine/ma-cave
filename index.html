@@ -146,6 +146,17 @@
     </form>
   </dialog>
 
-  <script src="app.js"></script>
+<script src="app.js"></script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(() => console.log("Ma Cave : mode hors connexion activé"))
+        .catch(error => console.error("Erreur Service Worker :", error));
+    });
+  }
+</script>
+
 </body>
 </html>
