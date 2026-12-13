@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "ma-cave-selkine-v2";
+const CACHE_NAME = "ma-cave-selkine-v3";
 
 const FILES_TO_CACHE = [
   "./",
@@ -24,8 +24,9 @@ self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys().then(keys => {
       const oldMaCaveCaches = keys.filter(key =>
-        key === "ma-cave-v1" ||
-        key.startsWith("ma-cave-selkine-")
+        key !== CACHE_NAME &&
+        (key === "ma-cave-v1" ||
+         key.startsWith("ma-cave-selkine-"))
       );
 
       return Promise.all(
@@ -35,6 +36,46 @@ self.addEventListener("activate", event => {
   );
 
   self.clients.claim();
+});
+
+// Vérification manuelle des fichiers disponibles en ligne.
+self.addEventListener("message", event => {
+  if (event.data?.type !== "CHECK_FOR_UPDATES") return;
+
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(CACHE_NAME);
+      let updated = false;
+
+      for (const file of FILES_TO_CACHE) {
+        const url = new URL(file, self.registration.scope);
+        const response = await fetch(url, { cache: "no-store" });
+
+        if (!response.ok) {
+          throw new Error("Téléchargement impossible : " + file);
+        }
+
+        const cached = await cache.match(url);
+
+        const newContent = await response.clone().text();
+        const oldContent = cached ? await cached.text() : null;
+
+        if (newContent !== oldContent) {
+          await cache.put(url, response.clone());
+          updated = true;
+        }
+      }
+
+      event.source?.postMessage({
+        type: "UPDATE_RESULT",
+        updated
+      });
+    } catch (error) {
+      event.source?.postMessage({
+        type: "UPDATE_ERROR"
+      });
+    }
+  })());
 });
 
 // Utilisation : servir les fichiers enregistrés si nécessaire.

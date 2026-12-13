@@ -504,3 +504,56 @@ function renderHistory() {
 // 12. DÉMARRAGE
 
 initialize();
+
+async function checkForUpdates() {
+  const status = document.getElementById("updateStatus");
+
+  if (!("serviceWorker" in navigator)) {
+    status.textContent = "Les mises à jour ne sont pas prises en charge.";
+    return;
+  }
+
+  status.textContent = "Recherche des mises à jour...";
+
+  try {
+    const registration = await navigator.serviceWorker.getRegistration();
+
+    if (!registration || !registration.active) {
+      status.textContent = "Service de mise à jour indisponible.";
+      return;
+    }
+
+    const worker = registration.active;
+
+    const handleMessage = event => {
+      if (event.data?.type === "UPDATE_RESULT") {
+        navigator.serviceWorker.removeEventListener("message", handleMessage);
+
+        if (event.data.updated) {
+          status.textContent = "Mise à jour téléchargée ! Recharger l'application ?";
+          if (confirm("Une mise à jour est disponible. Voulez-vous recharger Ma Cave ?")) {
+            window.location.reload();
+          }
+        } else {
+          status.textContent = "Votre application est déjà à jour.";
+        }
+      }
+
+      if (event.data?.type === "UPDATE_ERROR") {
+        navigator.serviceWorker.removeEventListener("message", handleMessage);
+        status.textContent = "Erreur pendant la recherche. Vérifiez votre connexion Internet.";
+      }
+    };
+
+    navigator.serviceWorker.addEventListener("message", handleMessage);
+
+    worker.postMessage({
+      type: "CHECK_FOR_UPDATES"
+    });
+
+    status.textContent = "Vérification en cours...";
+  } catch (error) {
+    status.textContent = "Impossible de vérifier les mises à jour.";
+    console.error(error);
+  }
+}

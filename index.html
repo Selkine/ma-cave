@@ -64,10 +64,20 @@
       <div id="historyList"></div>
     </section>
 
-    <section id="settings" class="page">
-      <h1>Paramètres</h1>
-      <p class="muted">Les réglages et sauvegardes seront disponibles ici.</p>
-    </section>
+<section id="settings" class="page">
+  <h1>Paramètres</h1>
+
+  <h2>Mise à jour de Ma Cave</h2>
+  <p class="muted">
+    Vérifiez manuellement si une nouvelle version est disponible.
+  </p>
+
+  <button class="primary-button" onclick="checkForUpdates()">
+    Vérifier les mises à jour
+  </button>
+
+  <p id="updateStatus" class="muted"></p>
+</section>
   </main>
 
   <nav class="navigation">
