@@ -220,7 +220,7 @@ function wineCard(w) {
           <button onclick="editWine(${w.id})">Modifier</button>
           <button onclick="consumeWine(${w.id})"
             ${w.quantity <= 0 ? "disabled" : ""}>
-            Consommer
+            Consommée
           </button>
           <button onclick="deleteWine(${w.id})">Supprimer</button>
         </div>
