@@ -42,8 +42,11 @@
 
       <div id="recentWines" class="wine-list"></div>
 
+      <button class="primary-button" onclick="openBarcodeScanner()">
+        Scanner une bouteille
+      </button>
       <button class="primary-button" onclick="openModal()">
-        + Ajouter un vin
+        + Ajouter un vin manuellement
       </button>
     </section>
 
@@ -53,8 +56,11 @@
         placeholder="Rechercher un vin, domaine, région..."
         oninput="renderWines()">
       <div id="wineList" class="wine-list"></div>
+      <button class="primary-button" onclick="openBarcodeScanner()">
+        Scanner une bouteille
+      </button>
       <button class="primary-button" onclick="openModal()">
-        + Ajouter un vin
+        + Ajouter un vin manuellement
       </button>
     </section>
 
@@ -95,6 +101,17 @@
     </button>
   </nav>
 
+  <dialog id="barcodeModal">
+    <div class="modal-heading">
+      <h2>Scanner une bouteille</h2>
+      <button type="button" class="close-button" onclick="closeBarcodeScanner()">×</button>
+    </div>
+    <p class="muted">Place le code-barres de la bouteille devant la caméra.</p>
+    <div id="barcodeReader" style="width:100%; min-height:220px;"></div>
+    <p id="barcodeStatus" class="muted" aria-live="polite">Préparation du scanner...</p>
+    <button type="button" class="primary-button" onclick="closeBarcodeScanner()">Annuler</button>
+  </dialog>
+
   <dialog id="wineModal">
     <form id="wineForm">
       <div class="modal-heading">
@@ -122,6 +139,7 @@
 
       <label>Couleur
         <select name="color">
+          <option value="" selected>À préciser</option>
           <option value="Rouge">Rouge</option>
           <option value="Blanc">Blanc</option>
           <option value="Rosé">Rosé</option>

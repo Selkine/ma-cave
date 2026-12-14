@@ -5,6 +5,8 @@ let db;
 let wines = [];
 let history = [];
 let editingId = null;
+let barcodeScanner = null;
+let barcodeLookupInProgress = false;
 
 // 1. OUVERTURE DE LA BASE DE DONNÉES
 
@@ -128,16 +130,28 @@ async function initialize() {
 
 // 4. NAVIGATION
 
+
 function showPage(page, button) {
   const pageElement = document.getElementById(page);
   if (!pageElement) return;
 
+  // Si on quitte l'inventaire, effacer la recherche.
+  if (page !== "inventory") {
+    const searchInput = document.getElementById("searchInput");
+
+    if (searchInput) {
+      searchInput.value = "";
+    }
+  }
+
+  // Changer de page.
   document.querySelectorAll(".page").forEach(p => {
     p.classList.remove("active");
   });
 
   pageElement.classList.add("active");
 
+  // Mettre à jour le bouton de navigation.
   document.querySelectorAll(".nav-item").forEach(b => {
     b.classList.remove("active");
   });
@@ -145,16 +159,18 @@ function showPage(page, button) {
   if (button) {
     button.classList.add("active");
   } else {
-    const index = [
-      "dashboard", "inventory", "history", "settings"
-    ].indexOf(page);
-
+    const index = ["dashboard", "inventory", "history", "settings"].indexOf(page);
     const nav = document.querySelectorAll(".nav-item");
-    if (nav[index]) nav[index].classList.add("active");
+
+    if (nav[index]) {
+      nav[index].classList.add("active");
+    }
   }
 
+  // Actualiser l'affichage des vins.
   renderWines();
 }
+
 
 // 5. OUVERTURE ET FERMETURE DU FORMULAIRE
 
@@ -176,6 +192,143 @@ function closeModal() {
   document.getElementById("wineModal").close();
 }
 
+
+// 5 bis. SCANNER UN CODE-BARRES ET RECHERCHE DU VIN
+async function openBarcodeScanner() {
+  const modal = document.getElementById("barcodeModal");
+  const status = document.getElementById("barcodeStatus");
+  const reader = document.getElementById("barcodeReader");
+  if (!modal || !status || !reader) {
+    alert("Le scanner n'est pas disponible dans cette version de Ma Cave.");
+    return;
+  }
+  status.textContent = "Préparation de la caméra...";
+  reader.innerHTML = "";
+  modal.showModal();
+
+  if (!window.Html5Qrcode) {
+    try { await loadBarcodeLibrary(); }
+    catch (error) {
+      console.error("Chargement du scanner impossible :", error);
+      status.textContent = "Impossible de charger le scanner. Vérifiez votre connexion Internet.";
+      return;
+    }
+  }
+
+  try {
+    barcodeScanner = new Html5Qrcode("barcodeReader");
+    status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres dans le cadre.";
+    await barcodeScanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 280, height: 150 }, aspectRatio: 1.777 },
+      async decodedText => {
+        if (barcodeLookupInProgress) return;
+        barcodeLookupInProgress = true;
+        const code = String(decodedText).trim();
+        await stopBarcodeScanner();
+        status.textContent = "Code détecté : " + code + ". Recherche du vin...";
+        await lookupWineBarcode(code);
+      },
+      () => { /* Les erreurs de lecture image par image sont normales. */ }
+    );
+  } catch (error) {
+    console.error("Démarrage de la caméra impossible :", error);
+    status.textContent = "Impossible d'ouvrir la caméra. Vérifiez l'autorisation caméra de Safari et réessayez.";
+    barcodeLookupInProgress = false;
+    await stopBarcodeScanner();
+  }
+}
+
+function loadBarcodeLibrary() {
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-barcode-library="true"]');
+    if (existing) {
+      if (window.Html5Qrcode) resolve();
+      else {
+        existing.addEventListener("load", resolve, { once: true });
+        existing.addEventListener("error", reject, { once: true });
+      }
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
+    script.async = true;
+    script.dataset.barcodeLibrary = "true";
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+async function stopBarcodeScanner() {
+  if (!barcodeScanner) return;
+  try {
+    if (barcodeScanner.isScanning) await barcodeScanner.stop();
+    barcodeScanner.clear();
+  } catch (error) { console.warn("Arrêt du scanner :", error); }
+  finally { barcodeScanner = null; }
+}
+
+async function closeBarcodeScanner() {
+  await stopBarcodeScanner();
+  const modal = document.getElementById("barcodeModal");
+  if (modal?.open) modal.close();
+  barcodeLookupInProgress = false;
+}
+
+async function lookupWineBarcode(code) {
+  const status = document.getElementById("barcodeStatus");
+  if (!/^\d{8,14}$/.test(code)) {
+    status.textContent = "Le code lu ne ressemble pas à un code-barres de produit. Tu peux réessayer.";
+    barcodeLookupInProgress = false;
+    return;
+  }
+  try {
+    const url = "https://world.openfoodfacts.org/api/v2/product/" +
+      encodeURIComponent(code) +
+      ".json?fields=product_name,product_name_fr,generic_name,generic_name_fr,brands";
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Réponse serveur : " + response.status);
+    const result = await response.json();
+    if (result.status !== 1 || !result.product) {
+      await closeBarcodeScanner();
+      alert("Ce code-barres n'a pas été trouvé dans Open Food Facts. Tu peux compléter la fiche manuellement.");
+      openModal();
+      return;
+    }
+
+    const product = result.product;
+    const productName = product.product_name_fr || product.product_name ||
+      product.generic_name_fr || product.generic_name || "";
+    const form = document.getElementById("wineForm");
+    form.reset();
+    editingId = null;
+    form.elements.name.value = productName.trim();
+    form.elements.domain.value = product.brands || "";
+    // La base de données ne permet pas de déduire sûrement région, millésime ou couleur.
+    form.elements.region.value = "";
+    form.elements.vintage.value = "";
+    form.elements.color.value = "";
+    form.elements.quantity.value = 1;
+    form.elements.location.value = "";
+    form.elements.endDate.value = "";
+    form.elements.comments.value = "Code-barres : " + code +
+      "\nSource : Open Food Facts. Informations à vérifier.";
+    form.elements.photo.value = "";
+    document.querySelector("#wineModal h2").textContent = "Vérifier le vin scanné";
+    await closeBarcodeScanner();
+    document.getElementById("wineModal").showModal();
+    if (!productName.trim()) {
+      alert("Le produit a été trouvé, mais son nom n'est pas renseigné. Complète la fiche avant de l'enregistrer.");
+    }
+  } catch (error) {
+    console.error("Recherche Open Food Facts impossible :", error);
+    await closeBarcodeScanner();
+    alert("La recherche en ligne a échoué. Vérifie ta connexion Internet. Tu peux saisir le vin manuellement.");
+    openModal();
+  }
+}
+
 // 6. AFFICHAGE DES VINS
 
 function escapeHTML(value) {
@@ -194,11 +347,26 @@ function winePhoto(photo) {
     : `<div class="wine-placeholder">🍷</div>`;
 }
 
+
 function wineCard(w) {
   const photo = winePhoto(w.photo);
 
   return `
     <article class="wine-card">
+      <button class="wine-icon-button delete-icon"
+        onclick="deleteWine(${w.id})"
+        aria-label="Supprimer ce vin"
+        title="Supprimer">
+        🗑
+      </button>
+
+      <button class="wine-icon-button edit-icon"
+        onclick="editWine(${w.id})"
+        aria-label="Modifier ce vin"
+        title="Modifier">
+        ✏️
+      </button>
+
       ${photo}
 
       <div class="wine-info">
@@ -217,31 +385,50 @@ function wineCard(w) {
         ` : ""}
 
         <div class="wine-actions">
-          <button onclick="editWine(${w.id})">Modifier</button>
           <button onclick="consumeWine(${w.id})"
             ${w.quantity <= 0 ? "disabled" : ""}>
             Consommée
           </button>
-          <button onclick="deleteWine(${w.id})">Supprimer</button>
         </div>
       </div>
     </article>
   `;
 }
 
+
+
+function normalizeSearch(value) {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
 function renderWines() {
   if (!db) return;
 
-  const search = (
-    document.getElementById("searchInput")?.value || ""
-  ).toLowerCase();
+  const searchInput = document.getElementById("searchInput");
+  const search = normalizeSearch(searchInput?.value || "");
 
-  const filtered = wines.filter(w =>
-    [
-      w.name, w.domain, w.region,
-      w.vintage, w.color, w.location, w.comments
-    ].join(" ").toLowerCase().includes(search)
-  );
+  const searchWords = search.split(" ").filter(Boolean);
+
+  const filtered = wines.filter(w => {
+    const searchableText = normalizeSearch([
+      w.name,
+      w.domain,
+      w.region,
+      w.vintage,
+      w.color,
+      w.location,
+      w.comments
+    ].join(" "));
+
+    return searchWords.every(word =>
+      searchableText.includes(word)
+    );
+  });
 
   document.getElementById("wineList").innerHTML =
     filtered.map(wineCard).join("") ||
@@ -259,6 +446,7 @@ function renderWines() {
 
   renderHistory();
 }
+
 
 // 7. AJOUT ET MODIFICATION D'UN VIN
 
