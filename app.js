@@ -235,11 +235,11 @@ async function openBarcodeScanner() {
       },
       verbose: false
     });
-    status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres dans le cadre.";
+    status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres bien à plat face à l'objectif. Faites lentement pivoter la bouteille si nécessaire.";
     await barcodeScanner.start(
       { facingMode: "environment" },
       // Ne pas imposer aspectRatio sur iPhone : cela peut dégrader le flux vidéo.
-      { fps: 10, qrbox: { width: 300, height: 180 } },
+      { fps: 15 }, // Sans qrbox : toute l’image vidéo est analysée, pas seulement un petit cadre.
       async decodedText => {
         if (barcodeLookupInProgress) return;
         barcodeLookupInProgress = true;
