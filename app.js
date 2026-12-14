@@ -216,7 +216,17 @@ async function openBarcodeScanner() {
   }
 
   try {
-    barcodeScanner = new Html5Qrcode("barcodeReader");
+    // Indiquer explicitement les formats de codes-barres classiques.
+    // Sans cette liste, la bibliothèque peut utiliser uniquement le QR code.
+    barcodeScanner = new Html5Qrcode("barcodeReader", {
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E
+      ],
+      verbose: false
+    });
     status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres dans le cadre.";
     await barcodeScanner.start(
       { facingMode: "environment" },
