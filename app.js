@@ -130,6 +130,7 @@ async function initialize() {
 
 // 4. NAVIGATION
 
+
 function showPage(page, button) {
   const pageElement = document.getElementById(page);
   if (!pageElement) return;
@@ -170,6 +171,7 @@ function showPage(page, button) {
   renderWines();
 }
 
+
 // 5. OUVERTURE ET FERMETURE DU FORMULAIRE
 
 function openModal() {
@@ -190,27 +192,23 @@ function closeModal() {
   document.getElementById("wineModal").close();
 }
 
-// 5 bis. SCANNER UN CODE-BARRES AVEC ZXING-WASM ET RECHERCHER LE VIN
 
+// 5 bis. SCANNER UN CODE-BARRES ET RECHERCHE DU VIN
 async function openBarcodeScanner() {
   const modal = document.getElementById("barcodeModal");
   const status = document.getElementById("barcodeStatus");
   const reader = document.getElementById("barcodeReader");
-
   if (!modal || !status || !reader) {
     alert("Le scanner n'est pas disponible dans cette version de Ma Cave.");
     return;
   }
-
-  barcodeLookupInProgress = false;
   status.textContent = "Préparation de la caméra...";
   reader.innerHTML = "";
   modal.showModal();
 
   if (!window.Html5Qrcode) {
-    try {
-      await loadBarcodeLibrary();
-    } catch (error) {
+    try { await loadBarcodeLibrary(); }
+    catch (error) {
       console.error("Chargement du scanner impossible :", error);
       status.textContent = "Impossible de charger le scanner. Vérifiez votre connexion Internet.";
       return;
@@ -218,6 +216,8 @@ async function openBarcodeScanner() {
   }
 
   try {
+    // Indiquer explicitement les formats de codes-barres classiques.
+    // Sans cette liste, la bibliothèque peut utiliser uniquement le QR code.
     barcodeScanner = new Html5Qrcode("barcodeReader", {
       formatsToSupport: [
         Html5QrcodeSupportedFormats.EAN_13,
@@ -225,11 +225,8 @@ async function openBarcodeScanner() {
         Html5QrcodeSupportedFormats.UPC_A,
         Html5QrcodeSupportedFormats.UPC_E
       ],
-      // Le décodeur ZXing-WASM est chargé depuis le CDN par défaut.
-      // Cela évite d'ajouter un fichier WASM au dépôt GitHub.
-      zxingWasm: {
-        loadMode: "cdn"
-      },
+      // Demander une image plus détaillée, sans imposer de format 16:9.
+      // L'iPhone choisit ainsi le format natif qu'il gère le mieux.
       videoConstraints: {
         facingMode: { ideal: "environment" },
         width: { ideal: 1920 },
@@ -238,33 +235,24 @@ async function openBarcodeScanner() {
       },
       verbose: false
     });
-
-    status.textContent =
-      "Autorisez l'accès à la caméra, puis placez le code-barres face à l'objectif. Essayez de garder l'étiquette aussi droite que possible.";
-
+    status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres bien à plat face à l'objectif. Faites lentement pivoter la bouteille si nécessaire.";
     await barcodeScanner.start(
       { facingMode: "environment" },
-      { fps: 10 },
+      // Ne pas imposer aspectRatio sur iPhone : cela peut dégrader le flux vidéo.
+      { fps: 15 }, // Sans qrbox : toute l’image vidéo est analysée, pas seulement un petit cadre.
       async decodedText => {
         if (barcodeLookupInProgress) return;
-
         barcodeLookupInProgress = true;
         const code = String(decodedText).trim();
-
         await stopBarcodeScanner();
-
         status.textContent = "Code détecté : " + code + ". Recherche du vin...";
         await lookupWineBarcode(code);
       },
-      () => {
-        // Les erreurs de lecture image par image sont normales.
-      }
+      () => { /* Les erreurs de lecture image par image sont normales. */ }
     );
-
   } catch (error) {
     console.error("Démarrage de la caméra impossible :", error);
-    status.textContent =
-      "Impossible d'ouvrir la caméra ou de démarrer le décodeur. Vérifiez l'autorisation caméra de Safari et votre connexion Internet.";
+    status.textContent = "Impossible d'ouvrir la caméra. Vérifiez l'autorisation caméra de Safari et réessayez.";
     barcodeLookupInProgress = false;
     await stopBarcodeScanner();
   }
@@ -273,20 +261,16 @@ async function openBarcodeScanner() {
 function loadBarcodeLibrary() {
   return new Promise((resolve, reject) => {
     const existing = document.querySelector('script[data-barcode-library="true"]');
-
     if (existing) {
-      if (window.Html5Qrcode) {
-        resolve();
-      } else {
+      if (window.Html5Qrcode) resolve();
+      else {
         existing.addEventListener("load", resolve, { once: true });
         existing.addEventListener("error", reject, { once: true });
       }
       return;
     }
-
     const script = document.createElement("script");
-    script.src =
-      "https://cdn.jsdelivr.net/npm/@taluks/html5-qrcode@2.4.0/minified/html5-qrcode.min.js";
+    script.src = "https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js";
     script.async = true;
     script.dataset.barcodeLibrary = "true";
     script.onload = resolve;
@@ -297,108 +281,69 @@ function loadBarcodeLibrary() {
 
 async function stopBarcodeScanner() {
   if (!barcodeScanner) return;
-
   try {
-    if (barcodeScanner.isScanning) {
-      await barcodeScanner.stop();
-    }
+    if (barcodeScanner.isScanning) await barcodeScanner.stop();
     barcodeScanner.clear();
-  } catch (error) {
-    console.warn("Arrêt du scanner :", error);
-  } finally {
-    barcodeScanner = null;
-  }
+  } catch (error) { console.warn("Arrêt du scanner :", error); }
+  finally { barcodeScanner = null; }
 }
 
 async function closeBarcodeScanner() {
   await stopBarcodeScanner();
-
   const modal = document.getElementById("barcodeModal");
   if (modal?.open) modal.close();
-
   barcodeLookupInProgress = false;
 }
 
 async function lookupWineBarcode(code) {
   const status = document.getElementById("barcodeStatus");
-
   if (!/^\d{8,14}$/.test(code)) {
-    status.textContent =
-      "Le code lu ne ressemble pas à un code-barres de produit. Tu peux réessayer.";
+    status.textContent = "Le code lu ne ressemble pas à un code-barres de produit. Tu peux réessayer.";
     barcodeLookupInProgress = false;
     return;
   }
-
   try {
-    const url =
-      "https://world.openfoodfacts.org/api/v2/product/" +
+    const url = "https://world.openfoodfacts.org/api/v2/product/" +
       encodeURIComponent(code) +
       ".json?fields=product_name,product_name_fr,generic_name,generic_name_fr,brands";
-
     const response = await fetch(url);
     if (!response.ok) throw new Error("Réponse serveur : " + response.status);
-
     const result = await response.json();
-
     if (result.status !== 1 || !result.product) {
       await closeBarcodeScanner();
-      alert(
-        "Ce code-barres n'a pas été trouvé dans Open Food Facts. Tu peux compléter la fiche manuellement."
-      );
+      alert("Ce code-barres n'a pas été trouvé dans Open Food Facts. Tu peux compléter la fiche manuellement.");
       openModal();
       return;
     }
 
     const product = result.product;
-    const productName =
-      product.product_name_fr ||
-      product.product_name ||
-      product.generic_name_fr ||
-      product.generic_name ||
-      "";
-
+    const productName = product.product_name_fr || product.product_name ||
+      product.generic_name_fr || product.generic_name || "";
     const form = document.getElementById("wineForm");
-
     form.reset();
     editingId = null;
-
     form.elements.name.value = productName.trim();
     form.elements.domain.value = product.brands || "";
-
-    // La base de données ne permet pas de déduire sûrement
-    // région, millésime ou couleur.
+    // La base de données ne permet pas de déduire sûrement région, millésime ou couleur.
     form.elements.region.value = "";
     form.elements.vintage.value = "";
     form.elements.color.value = "";
     form.elements.quantity.value = 1;
     form.elements.location.value = "";
     form.elements.endDate.value = "";
-    form.elements.comments.value =
-      "Code-barres : " + code +
+    form.elements.comments.value = "Code-barres : " + code +
       "\nSource : Open Food Facts. Informations à vérifier.";
     form.elements.photo.value = "";
-
-    document.querySelector("#wineModal h2").textContent =
-      "Vérifier le vin scanné";
-
+    document.querySelector("#wineModal h2").textContent = "Vérifier le vin scanné";
     await closeBarcodeScanner();
     document.getElementById("wineModal").showModal();
-
     if (!productName.trim()) {
-      alert(
-        "Le produit a été trouvé, mais son nom n'est pas renseigné. Complète la fiche avant de l'enregistrer."
-      );
+      alert("Le produit a été trouvé, mais son nom n'est pas renseigné. Complète la fiche avant de l'enregistrer.");
     }
-
   } catch (error) {
     console.error("Recherche Open Food Facts impossible :", error);
-
     await closeBarcodeScanner();
-
-    alert(
-      "La recherche en ligne a échoué. Vérifie ta connexion Internet. Tu peux saisir le vin manuellement."
-    );
-
+    alert("La recherche en ligne a échoué. Vérifie ta connexion Internet. Tu peux saisir le vin manuellement.");
     openModal();
   }
 }
@@ -420,6 +365,7 @@ function winePhoto(photo) {
     ? `<img class="wine-photo" src="${photo}" alt="Photo de la bouteille">`
     : `<div class="wine-placeholder">🍷</div>`;
 }
+
 
 function wineCard(w) {
   const photo = winePhoto(w.photo);
@@ -468,6 +414,8 @@ function wineCard(w) {
   `;
 }
 
+
+
 function normalizeSearch(value) {
   return String(value ?? "")
     .normalize("NFD")
@@ -482,6 +430,7 @@ function renderWines() {
 
   const searchInput = document.getElementById("searchInput");
   const search = normalizeSearch(searchInput?.value || "");
+
   const searchWords = search.split(" ").filter(Boolean);
 
   const filtered = wines.filter(w => {
@@ -516,6 +465,7 @@ function renderWines() {
 
   renderHistory();
 }
+
 
 // 7. AJOUT ET MODIFICATION D'UN VIN
 
@@ -573,14 +523,13 @@ document.getElementById("wineForm").addEventListener(
 
     if (!wine.name || !Number.isInteger(wine.quantity) ||
         wine.quantity < 1) {
-      alert(
-        "Vérifiez le nom et la quantité : elle doit être au moins égale à 1."
-      );
+      alert("Vérifiez le nom et la quantité : elle doit être au moins égale à 1.");
       return;
     }
 
     try {
       await saveRecord("wines", wine);
+
       wines = await getAll("wines");
 
       closeModal();
@@ -661,9 +610,8 @@ async function consumeWine(id) {
 
   if (!wine || wine.quantity <= 0) return;
 
-  if (!confirm(
-    "Confirmer la consommation d'une bouteille de " + wine.name + " ?"
-  )) return;
+  if (!confirm("Confirmer la consommation d'une bouteille de " +
+      wine.name + " ?")) return;
 
   const remainingQuantity = wine.quantity - 1;
 
@@ -718,9 +666,7 @@ async function consumeWine(id) {
 
   } catch (error) {
     console.error(error);
-    alert(
-      "Erreur lors de la consommation. Aucune modification n'a été confirmée."
-    );
+    alert("Erreur lors de la consommation. Aucune modification n'a été confirmée.");
   }
 }
 
@@ -736,7 +682,6 @@ function renderHistory() {
 
   container.innerHTML = sorted.map(item => {
     const photo = winePhoto(item.photo);
-
     const details = [
       item.domain,
       item.region,
@@ -792,12 +737,8 @@ async function checkForUpdates() {
         navigator.serviceWorker.removeEventListener("message", handleMessage);
 
         if (event.data.updated) {
-          status.textContent =
-            "Mise à jour téléchargée ! Recharger l'application ?";
-
-          if (confirm(
-            "Une mise à jour est disponible. Voulez-vous recharger Ma Cave ?"
-          )) {
+          status.textContent = "Mise à jour téléchargée ! Recharger l'application ?";
+          if (confirm("Une mise à jour est disponible. Voulez-vous recharger Ma Cave ?")) {
             window.location.reload();
           }
         } else {
@@ -807,8 +748,7 @@ async function checkForUpdates() {
 
       if (event.data?.type === "UPDATE_ERROR") {
         navigator.serviceWorker.removeEventListener("message", handleMessage);
-        status.textContent =
-          "Erreur pendant la recherche. Vérifiez votre connexion Internet.";
+        status.textContent = "Erreur pendant la recherche. Vérifiez votre connexion Internet.";
       }
     };
 
@@ -819,7 +759,6 @@ async function checkForUpdates() {
     });
 
     status.textContent = "Vérification en cours...";
-
   } catch (error) {
     status.textContent = "Impossible de vérifier les mises à jour.";
     console.error(error);
