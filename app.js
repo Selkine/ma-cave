@@ -225,12 +225,21 @@ async function openBarcodeScanner() {
         Html5QrcodeSupportedFormats.UPC_A,
         Html5QrcodeSupportedFormats.UPC_E
       ],
+      // Demander une image plus détaillée, sans imposer de format 16:9.
+      // L'iPhone choisit ainsi le format natif qu'il gère le mieux.
+      videoConstraints: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 }
+      },
       verbose: false
     });
     status.textContent = "Autorisez l'accès à la caméra, puis placez le code-barres dans le cadre.";
     await barcodeScanner.start(
       { facingMode: "environment" },
-      { fps: 10, qrbox: { width: 280, height: 150 }, aspectRatio: 1.777 },
+      // Ne pas imposer aspectRatio sur iPhone : cela peut dégrader le flux vidéo.
+      { fps: 10, qrbox: { width: 300, height: 180 } },
       async decodedText => {
         if (barcodeLookupInProgress) return;
         barcodeLookupInProgress = true;
