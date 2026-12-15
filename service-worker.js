@@ -1,5 +1,4 @@
-
-const CACHE_NAME = "ma-cave-selkine-v3";
+const CACHE_NAME = "ma-cave-selkine-v4";
 
 const FILES_TO_CACHE = [
   "./",

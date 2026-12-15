@@ -42,9 +42,6 @@
 
       <div id="recentWines" class="wine-list"></div>
 
-      <button class="primary-button" onclick="openBarcodeScanner()">
-        Scanner une bouteille
-      </button>
       <button class="primary-button" onclick="openModal()">
         + Ajouter un vin manuellement
       </button>
@@ -56,9 +53,6 @@
         placeholder="Rechercher un vin, domaine, région..."
         oninput="renderWines()">
       <div id="wineList" class="wine-list"></div>
-      <button class="primary-button" onclick="openBarcodeScanner()">
-        Scanner une bouteille
-      </button>
       <button class="primary-button" onclick="openModal()">
         + Ajouter un vin manuellement
       </button>
@@ -70,20 +64,20 @@
       <div id="historyList"></div>
     </section>
 
-<section id="settings" class="page">
-  <h1>Paramètres</h1>
+    <section id="settings" class="page">
+      <h1>Paramètres</h1>
 
-  <h2>Mise à jour de Ma Cave</h2>
-  <p class="muted">
-    Vérifiez manuellement si une nouvelle version est disponible.
-  </p>
+      <h2>Mise à jour de Ma Cave</h2>
+      <p class="muted">
+        Vérifiez manuellement si une nouvelle version est disponible.
+      </p>
 
-  <button class="primary-button" onclick="checkForUpdates()">
-    Vérifier les mises à jour
-  </button>
+      <button class="primary-button" onclick="checkForUpdates()">
+        Vérifier les mises à jour
+      </button>
 
-  <p id="updateStatus" class="muted"></p>
-</section>
+      <p id="updateStatus" class="muted"></p>
+    </section>
   </main>
 
   <nav class="navigation">
@@ -100,53 +94,6 @@
       <span>⚙</span>Réglages
     </button>
   </nav>
-
-  <dialog id="barcodeModal">
-  <div class="modal-heading">
-    <h2>Photographier un code-barres</h2>
-    <button type="button" class="close-button" onclick="closeBarcodeScanner()">×</button>
-  </div>
-
-  <p class="muted">
-    Prends une photo de l'étiquette. Tu pourras ensuite recadrer précisément le code-barres.
-  </p>
-
-  <label class="primary-button" for="barcodePhotoInput">
-    Prendre une photo
-  </label>
-  <input
-    id="barcodePhotoInput"
-    type="file"
-    accept="image/*"
-    capture="environment"
-    style="display:none"
-    onchange="prepareBarcodeCrop(event)"
-  >
-
-  <div id="barcodeCropArea" style="display:none; width:100%; margin-top:12px;">
-    <p class="muted">
-      Déplace les coins et le cadre pour sélectionner toutes les barres et les chiffres.
-      Évite de couper les extrémités du code.
-    </p>
-    <div style="width:100%; max-height:48vh; overflow:hidden;">
-      <img id="barcodeCropImage" alt="Photo à recadrer"
-        style="display:block; max-width:100%; max-height:48vh;">
-    </div>
-    <button type="button" class="primary-button"
-      onclick="analyzeCroppedBarcodePhoto()">
-      Analyser le code recadré
-    </button>
-  </div>
-
-  <div id="barcodeReader" style="width:100%;"></div>
-  <p id="barcodeStatus" class="muted" aria-live="polite">
-    En attente d'une photo.
-  </p>
-
-  <button type="button" class="primary-button" onclick="closeBarcodeScanner()">
-    Annuler
-  </button>
-</dialog>
 
   <dialog id="wineModal">
     <form id="wineForm">
