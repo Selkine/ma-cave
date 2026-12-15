@@ -193,9 +193,11 @@ function closeModal() {
 }
 
 
-// 5 bis. PHOTOGRAPHIER UN CODE-BARRES ET RECHERCHER LE VIN
+// 5 bis. PHOTOGRAPHIER, RECADRER ET RECHERCHER LE VIN
 
 let barcodePhotoScanner = null;
+let barcodeCropper = null;
+let barcodePhotoFile = null;
 
 function openBarcodeScanner() {
   const modal = document.getElementById("barcodeModal");
@@ -207,12 +209,16 @@ function openBarcodeScanner() {
     return;
   }
 
+  destroyBarcodeCropper();
   input.value = "";
-  status.textContent = "Appuie sur « Photographier le code-barres » pour prendre une photo.";
+  document.getElementById("barcodeCropArea").style.display = "none";
+  status.textContent = "Appuie sur « Prendre une photo » pour photographier l'étiquette.";
   modal.showModal();
 }
 
 async function closeBarcodeScanner() {
+  destroyBarcodeCropper();
+
   const modal = document.getElementById("barcodeModal");
   if (modal?.open) modal.close();
 
@@ -221,6 +227,14 @@ async function closeBarcodeScanner() {
 
   barcodeLookupInProgress = false;
   barcodePhotoScanner = null;
+  barcodePhotoFile = null;
+}
+
+function destroyBarcodeCropper() {
+  if (barcodeCropper) {
+    try { barcodeCropper.destroy(); } catch (error) {}
+    barcodeCropper = null;
+  }
 }
 
 function loadBarcodeLibrary() {
@@ -247,11 +261,44 @@ function loadBarcodeLibrary() {
   });
 }
 
-async function processBarcodePhoto(event) {
+function loadCropperLibrary() {
+  return new Promise((resolve, reject) => {
+    if (window.Cropper) {
+      resolve();
+      return;
+    }
+
+    if (!document.querySelector('link[data-cropper-css="true"]')) {
+      const css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href = "https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.css";
+      css.dataset.cropperCss = "true";
+      document.head.appendChild(css);
+    }
+
+    const existing = document.querySelector('script[data-cropper-library="true"]');
+    if (existing) {
+      existing.addEventListener("load", resolve, { once: true });
+      existing.addEventListener("error", reject, { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.6.2/cropper.min.js";
+    script.async = true;
+    script.dataset.cropperLibrary = "true";
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+async function prepareBarcodeCrop(event) {
   const input = event.target;
   const file = input.files?.[0];
   const status = document.getElementById("barcodeStatus");
-  const reader = document.getElementById("barcodeReader");
+  const cropArea = document.getElementById("barcodeCropArea");
+  const imageElement = document.getElementById("barcodeCropImage");
 
   if (!file) return;
 
@@ -267,16 +314,81 @@ async function processBarcodePhoto(event) {
     return;
   }
 
-  if (barcodeLookupInProgress) return;
+  destroyBarcodeCropper();
+  barcodePhotoFile = file;
+  status.textContent = "Préparation du recadrage…";
+
+  try {
+    await loadCropperLibrary();
+
+    const imageUrl = URL.createObjectURL(file);
+    imageElement.onload = () => {
+      cropArea.style.display = "block";
+
+      barcodeCropper = new Cropper(imageElement, {
+        viewMode: 1,
+        dragMode: "crop",
+        autoCropArea: 0.65,
+        responsive: true,
+        background: false,
+        movable: true,
+        zoomable: true,
+        zoomOnTouch: true,
+        zoomOnWheel: true,
+        rotatable: true,
+        scalable: false,
+        guides: true,
+        center: true,
+        highlight: true,
+        cropBoxMovable: true,
+        cropBoxResizable: true,
+        toggleDragModeOnDblclick: false,
+        ready() {
+          status.textContent =
+            "Ajuste le cadre autour du code : inclus toutes les barres et les chiffres, puis appuie sur « Analyser le code recadré ».";
+        }
+      });
+    };
+
+    imageElement.onerror = () => {
+      URL.revokeObjectURL(imageUrl);
+      status.textContent = "Impossible d'ouvrir cette photo. Essaie d'en prendre une autre.";
+    };
+
+    imageElement.src = imageUrl;
+  } catch (error) {
+    console.error("Chargement du recadrage impossible :", error);
+    status.textContent = "Impossible de charger l'outil de recadrage. Vérifie ta connexion Internet.";
+  }
+}
+
+async function analyzeCroppedBarcodePhoto() {
+  const status = document.getElementById("barcodeStatus");
+  const reader = document.getElementById("barcodeReader");
+
+  if (!barcodeCropper || barcodeLookupInProgress) {
+    status.textContent = "Prends d'abord une photo et attends l'apparition du cadre de recadrage.";
+    return;
+  }
+
   barcodeLookupInProgress = true;
-  status.textContent = "Analyse de la photo…";
+  status.textContent = "Préparation de la zone recadrée…";
   reader.innerHTML = "";
 
   try {
-    await loadBarcodeLibrary();
+    const croppedCanvas = barcodeCropper.getCroppedCanvas({
+      maxWidth: 2400,
+      maxHeight: 1800,
+      imageSmoothingEnabled: true,
+      imageSmoothingQuality: "high"
+    });
 
-    const image = await loadImageFromFile(file);
-    const variants = await createBarcodePhotoVariants(image);
+    if (!croppedCanvas || croppedCanvas.width < 20 || croppedCanvas.height < 20) {
+      throw new Error("Zone recadrée trop petite");
+    }
+
+    const variants = await createBarcodePhotoVariants(croppedCanvas);
+    await loadBarcodeLibrary();
 
     barcodePhotoScanner = new Html5Qrcode("barcodeReader", {
       formatsToSupport: [
@@ -291,8 +403,8 @@ async function processBarcodePhoto(event) {
     let decodedCode = null;
 
     for (let i = 0; i < variants.length; i++) {
-      status.textContent = "Analyse de la photo : essai " + (i + 1) +
-        " sur " + variants.length + "…";
+      status.textContent = "Analyse du recadrage : essai " +
+        (i + 1) + " sur " + variants.length + "…";
 
       try {
         const result = await barcodePhotoScanner.scanFile(variants[i], false);
@@ -301,21 +413,18 @@ async function processBarcodePhoto(event) {
           break;
         }
       } catch (error) {
-        // Une variante non décodable est normale : on essaie la suivante.
+        // On poursuit avec la variante suivante.
       }
     }
 
-    try {
-      barcodePhotoScanner.clear();
-    } catch (error) {}
+    try { barcodePhotoScanner.clear(); } catch (error) {}
     barcodePhotoScanner = null;
     reader.innerHTML = "";
 
     if (!decodedCode) {
       status.textContent =
-        "Code non reconnu. Reprends une photo plus proche, bien de face, sans reflet et avec le code entier visible.";
+        "Code non reconnu. Essaie d'élargir légèrement le cadre pour inclure les marges blanches autour du code, puis relance l'analyse.";
       barcodeLookupInProgress = false;
-      input.value = "";
       return;
     }
 
@@ -323,57 +432,33 @@ async function processBarcodePhoto(event) {
     await lookupWineBarcode(decodedCode);
 
   } catch (error) {
-    console.error("Analyse de la photo impossible :", error);
+    console.error("Analyse du code recadré impossible :", error);
     if (barcodePhotoScanner) {
       try { barcodePhotoScanner.clear(); } catch (e) {}
       barcodePhotoScanner = null;
     }
     reader.innerHTML = "";
-    status.textContent =
-      "Impossible d'analyser cette photo. Vérifie ta connexion Internet et réessaie.";
+    status.textContent = "Impossible d'analyser cette zone. Essaie un autre recadrage.";
     barcodeLookupInProgress = false;
-    input.value = "";
   }
 }
 
-function loadImageFromFile(file) {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-
-    image.onload = () => {
-      URL.revokeObjectURL(url);
-      resolve(image);
-    };
-
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Image illisible"));
-    };
-
-    image.src = url;
-  });
-}
-
-async function createBarcodePhotoVariants(image) {
-  const maxDimension = 2200;
-  const scale = Math.min(1, maxDimension / Math.max(image.naturalWidth, image.naturalHeight));
-  const width = Math.max(1, Math.round(image.naturalWidth * scale));
-  const height = Math.max(1, Math.round(image.naturalHeight * scale));
+async function createBarcodePhotoVariants(sourceCanvas) {
+  const maxDimension = 2400;
+  const scale = Math.min(1, maxDimension / Math.max(sourceCanvas.width, sourceCanvas.height));
+  const width = Math.max(1, Math.round(sourceCanvas.width * scale));
+  const height = Math.max(1, Math.round(sourceCanvas.height * scale));
 
   const baseCanvas = document.createElement("canvas");
   baseCanvas.width = width;
   baseCanvas.height = height;
 
   const baseContext = baseCanvas.getContext("2d", { willReadFrequently: true });
-  baseContext.drawImage(image, 0, 0, width, height);
+  baseContext.drawImage(sourceCanvas, 0, 0, width, height);
 
   const variants = [];
-
-  // Photo originale redimensionnée.
   variants.push(await canvasToFile(baseCanvas, "barcode-original.jpg"));
 
-  // Niveaux de gris avec contraste renforcé.
   const grayCanvas = document.createElement("canvas");
   grayCanvas.width = width;
   grayCanvas.height = height;
@@ -394,7 +479,6 @@ async function createBarcodePhotoVariants(image) {
   grayContext.putImageData(imageData, 0, 0);
   variants.push(await canvasToFile(grayCanvas, "barcode-contrast.jpg"));
 
-  // Noir et blanc avec seuil : utile pour certains codes peu contrastés.
   const bwCanvas = document.createElement("canvas");
   bwCanvas.width = width;
   bwCanvas.height = height;
@@ -411,7 +495,6 @@ async function createBarcodePhotoVariants(image) {
   bwContext.putImageData(bwData, 0, 0);
   variants.push(await canvasToFile(bwCanvas, "barcode-black-white.jpg"));
 
-  // Rotations à 90° : certains codes sont imprimés dans un sens inhabituel.
   variants.push(await rotateCanvasToFile(baseCanvas, 90, "barcode-rotate-90.jpg"));
   variants.push(await rotateCanvasToFile(baseCanvas, 270, "barcode-rotate-270.jpg"));
 
@@ -426,7 +509,7 @@ function canvasToFile(canvas, filename) {
         return;
       }
       resolve(new File([blob], filename, { type: "image/jpeg" }));
-    }, "image/jpeg", 0.92);
+    }, "image/jpeg", 0.95);
   });
 }
 
@@ -506,6 +589,7 @@ async function lookupWineBarcode(code) {
     openModal();
   }
 }
+
 
 // 6. AFFICHAGE DES VINS
 
