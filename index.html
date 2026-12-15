@@ -102,15 +102,37 @@
   </nav>
 
   <dialog id="barcodeModal">
-    <div class="modal-heading">
-      <h2>Scanner une bouteille</h2>
-      <button type="button" class="close-button" onclick="closeBarcodeScanner()">×</button>
-    </div>
-    <p class="muted">Place le code-barres de la bouteille devant la caméra.</p>
-    <div id="barcodeReader" style="width:100%; min-height:220px;"></div>
-    <p id="barcodeStatus" class="muted" aria-live="polite">Préparation du scanner...</p>
-    <button type="button" class="primary-button" onclick="closeBarcodeScanner()">Annuler</button>
-  </dialog>
+  <div class="modal-heading">
+    <h2>Photographier un code-barres</h2>
+    <button type="button" class="close-button" onclick="closeBarcodeScanner()">×</button>
+  </div>
+
+  <p class="muted">
+    Place le code-barres bien à plat dans le cadre, prends une photo nette,
+    puis Ma Cave essaiera de le lire.
+  </p>
+
+  <label class="primary-button" for="barcodePhotoInput">
+    Photographier le code-barres
+  </label>
+  <input
+    id="barcodePhotoInput"
+    type="file"
+    accept="image/*"
+    capture="environment"
+    style="display:none"
+    onchange="processBarcodePhoto(event)"
+  >
+
+  <div id="barcodeReader" style="width:100%;"></div>
+  <p id="barcodeStatus" class="muted" aria-live="polite">
+    En attente d'une photo.
+  </p>
+
+  <button type="button" class="primary-button" onclick="closeBarcodeScanner()">
+    Annuler
+  </button>
+</dialog>
 
   <dialog id="wineModal">
     <form id="wineForm">
