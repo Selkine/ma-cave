@@ -312,3 +312,25 @@ dialog::backdrop {
 .edit-icon {
   right: 10px;
 }
+
+
+/* Cartes de vins simplifiées et fiche détaillée */
+.wine-card-clickable { cursor: pointer; min-height: 85px; }
+.wine-card-clickable:focus-visible { outline: 2px solid var(--wine); outline-offset: 3px; }
+.wine-summary { height: 85px; display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; }
+.wine-summary h3 { margin: 0 0 3px; }
+.wine-summary p { margin: 0; line-height: 1.25; }
+.wine-details-modal { width: min(92%, 480px); }
+.wine-details-header { display: flex; align-items: center; gap: 16px; margin: 14px 0 20px; }
+.wine-details-header h3 { font-size: 18px; }
+.wine-details-fields p { margin: 10px 0; font-size: 14px; }
+.wine-details-notes { margin-top: 18px; padding: 14px; background: #f5f3ef; border-radius: 9px; font-size: 14px; }
+.wine-details-notes p { white-space: normal; margin-bottom: 0; }
+.wine-details-actions { display: grid; gap: 8px; margin-top: 18px; }
+.wine-details-actions button { border: 0; border-radius: 8px; padding: 12px; background: #f0ece7; color: var(--wine); font-weight: bold; cursor: pointer; }
+.wine-details-actions button.danger { color: #9b2525; }
+
+/* Boutons poubelle et crayon en haut de la fiche détaillée */
+.wine-details-modal { position: relative; padding-top: 58px; }
+.wine-details-toolbar { position: absolute; top: 12px; left: 12px; right: 12px; height: 36px; }
+.wine-details-toolbar .wine-icon-button { top: 0; }

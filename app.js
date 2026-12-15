@@ -200,57 +200,127 @@ function escapeHTML(value) {
   })[char]);
 }
 
-function winePhoto(photo) {
-  return photo
-    ? `<img class="wine-photo" src="${photo}" alt="Photo de la bouteille">`
-    : `<div class="wine-placeholder">🍷</div>`;
+function winePhoto(photo, color) {
+  if (photo) {
+    return `<img class="wine-photo" src="${photo}" alt="Photo de la bouteille">`;
+  }
+
+  // Verre de vin par défaut : la couleur du liquide dépend du type de vin.
+  const wineColors = {
+    rouge: "#762f3d",
+    blanc: "#e8cf83",
+    rose: "#e99aa5",
+    champagne: "#f0d98a"
+  };
+  const normalizedColor = normalizeSearch(color);
+  const liquidColor = wineColors[normalizedColor] || "#b9a58a";
+  const isChampagne = normalizedColor === "champagne";
+  const label = isChampagne ? "Coupe de champagne" : (color ? `Verre de vin ${escapeHTML(color.toLowerCase())}` : "Verre de vin");
+
+  return `
+    <div class="wine-placeholder" role="img" aria-label="${label}">
+      <svg viewBox="0 0 64 84" width="48" height="68" aria-hidden="true">
+        ${isChampagne ? `
+          <path d="M9 10h46c-1 17-9 27-23 27S10 27 9 10Z"
+            fill="rgba(255,255,255,0.72)" stroke="#b9b2aa" stroke-width="2"/>
+          <path d="M12 17h40c-2 11-9 17-20 17s-18-6-20-17Z"
+            fill="${liquidColor}" opacity="0.92"/>
+          <path d="M32 37v35M21 75h22" fill="none" stroke="#b9b2aa"
+            stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M14 13h36" stroke="white" stroke-width="2" opacity="0.8"/>
+        ` : `
+          <path d="M13 7h38l-3 27c-1 12-8 19-16 19s-15-7-16-19L13 7Z"
+            fill="rgba(255,255,255,0.72)" stroke="#b9b2aa" stroke-width="2"/>
+          <path d="M16 25h32l-1 9c-1 11-7 16-15 16s-14-5-15-16l-1-9Z"
+            fill="${liquidColor}" opacity="0.92"/>
+          <path d="M32 53v19M21 75h22" fill="none" stroke="#b9b2aa"
+            stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M18 11h28" stroke="white" stroke-width="2" opacity="0.8"/>
+        `}
+      </svg>
+    </div>
+  `;
 }
 
 function wineCard(w) {
-  const photo = winePhoto(w.photo);
+  const photo = winePhoto(w.photo, w.color);
+  const vintage = w.vintage || "Sans millésime";
 
   return `
-    <article class="wine-card">
-      <button class="wine-icon-button delete-icon"
-        onclick="deleteWine(${w.id})"
-        aria-label="Supprimer ce vin"
-        title="Supprimer">
-        🗑
-      </button>
-
-      <button class="wine-icon-button edit-icon"
-        onclick="editWine(${w.id})"
-        aria-label="Modifier ce vin"
-        title="Modifier">
-        ✏️
-      </button>
-
+    <article class="wine-card wine-card-clickable"
+      role="button" tabindex="0"
+      onclick="openWineDetails(${w.id})"
+      onkeydown="if(event.key === 'Enter' || event.key === ' '){event.preventDefault();openWineDetails(${w.id});}"
+      aria-label="Ouvrir la fiche de ${escapeHTML(w.name)}">
       ${photo}
-
-      <div class="wine-info">
+      <div class="wine-info wine-summary">
         <h3>${escapeHTML(w.name)}</h3>
-        <p>${escapeHTML(w.domain)} · ${escapeHTML(w.vintage || "Sans millésime")}</p>
-        <p>${escapeHTML(w.region)} · ${escapeHTML(w.color)}</p>
-        <p>📍 ${escapeHTML(w.location || "Emplacement non défini")}</p>
-        <p><strong>${w.quantity} bouteille(s)</strong></p>
-
-        ${w.endDate ? `
-          <p>Garde jusqu'au : ${escapeHTML(w.endDate)}</p>
-        ` : ""}
-
-        ${w.comments ? `
-          <p class="wine-comments"><strong>Note :</strong><br>${escapeHTML(w.comments).replace(/\n/g, "<br>")}</p>
-        ` : ""}
-
-        <div class="wine-actions">
-          <button onclick="consumeWine(${w.id})"
-            ${w.quantity <= 0 ? "disabled" : ""}>
-            Consommée
-          </button>
-        </div>
+        <p>${escapeHTML(w.color || "Couleur non précisée")}</p>
+        <p>${escapeHTML(w.region || "Région non précisée")}</p>
+        <p>${escapeHTML(vintage)}</p>
       </div>
     </article>
   `;
+}
+
+function openWineDetails(id) {
+  const wine = wines.find(w => w.id === id);
+  if (!wine) return;
+
+  let modal = document.getElementById("wineDetailsModal");
+  if (!modal) {
+    modal = document.createElement("dialog");
+    modal.id = "wineDetailsModal";
+    modal.className = "wine-details-modal";
+    document.body.appendChild(modal);
+  }
+
+  const photo = winePhoto(wine.photo, wine.color);
+  const details = [
+    ["Nom", wine.name],
+    ["Domaine", wine.domain],
+    ["Couleur", wine.color],
+    ["Région", wine.region],
+    ["Année", wine.vintage || "Sans millésime"],
+    ["Quantité", `${wine.quantity} bouteille(s)`],
+    ["Emplacement", wine.location || "Non défini"],
+    ["Garde jusqu'au", wine.endDate || "Non renseignée"]
+  ];
+
+  modal.innerHTML = `
+    <div class="wine-details-toolbar">
+      <button class="wine-icon-button delete-icon" type="button"
+        onclick="closeWineDetails(); deleteWine(${wine.id});"
+        aria-label="Supprimer la fiche" title="Supprimer la fiche">🗑️</button>
+      <button class="wine-icon-button edit-icon" type="button"
+        onclick="closeWineDetails(); editWine(${wine.id});"
+        aria-label="Modifier la fiche" title="Modifier la fiche">✏️</button>
+    </div>
+    <div class="modal-heading">
+      <h2>Fiche du vin</h2>
+      <button class="close-button" type="button" onclick="closeWineDetails()" aria-label="Fermer">×</button>
+    </div>
+    <div class="wine-details-header">${photo}<h3>${escapeHTML(wine.name)}</h3></div>
+    <div class="wine-details-fields">
+      ${details.map(([label, value]) => `
+        <p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value)}</p>
+      `).join("")}
+    </div>
+    <div class="wine-details-notes">
+      <strong>Notes</strong>
+      <p>${wine.comments ? escapeHTML(wine.comments).replace(/\n/g, "<br>") : "Aucune note."}</p>
+    </div>
+    <div class="wine-details-actions">
+      <button type="button" onclick="consumeWine(${wine.id}); closeWineDetails();" ${wine.quantity <= 0 ? "disabled" : ""}>Consommer une bouteille</button>
+    </div>
+  `;
+
+  modal.showModal();
+}
+
+function closeWineDetails() {
+  const modal = document.getElementById("wineDetailsModal");
+  if (modal?.open) modal.close();
 }
 
 function normalizeSearch(value) {
@@ -517,7 +587,7 @@ function renderHistory() {
   );
 
   container.innerHTML = sorted.map(item => {
-    const photo = winePhoto(item.photo);
+    const photo = winePhoto(item.photo, item.color);
     const details = [
       item.domain,
       item.region,
@@ -600,3 +670,108 @@ async function checkForUpdates() {
     console.error(error);
   }
 }
+// 13. SAUVEGARDE ET RESTAURATION DE LA BASE
+
+async function exportDatabaseBackup() {
+  try {
+    // Relire directement IndexedDB pour exporter toutes les données à jour.
+    const currentWines = await getAll("wines");
+    const currentHistory = await getAll("history");
+
+    const backup = {
+      format: "ma-cave-backup",
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      wines: currentWines,
+      history: currentHistory
+    };
+
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: "application/json;charset=utf-8"
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const date = new Date().toISOString().slice(0, 10);
+    link.href = url;
+    link.download = `ma-cave-sauvegarde-${date}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    alert(`Sauvegarde créée : ${currentWines.length} fiche(s) de vin et ${currentHistory.length} entrée(s) d'historique.`);
+  } catch (error) {
+    console.error("Erreur de sauvegarde :", error);
+    alert("Impossible de créer la sauvegarde.");
+  }
+}
+
+async function importDatabaseBackup(event) {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const backup = JSON.parse(text);
+
+    if (!backup || backup.format !== "ma-cave-backup" ||
+        backup.version !== 1 || !Array.isArray(backup.wines) ||
+        !Array.isArray(backup.history)) {
+      throw new Error("Format de sauvegarde non reconnu.");
+    }
+
+    const validWines = backup.wines.every(w =>
+      w && (typeof w.id === "number" || typeof w.id === "string") &&
+      typeof w.name === "string" && Number.isFinite(Number(w.quantity))
+    );
+    const validHistory = backup.history.every(item =>
+      item && (typeof item.id === "number" || typeof item.id === "string") &&
+      typeof item.name === "string"
+    );
+
+    if (!validWines || !validHistory) {
+      throw new Error("Certaines données du fichier sont invalides.");
+    }
+
+    const date = backup.exportedAt
+      ? new Date(backup.exportedAt).toLocaleString("fr-FR")
+      : "date inconnue";
+
+    const confirmed = confirm(
+      `ATTENTION : cette opération va REMPLACER toutes les données actuellement dans l'application.\n\n` +
+      `Fichier : ${file.name}\nSauvegarde du : ${date}\n` +
+      `${backup.wines.length} fiche(s) de vin et ${backup.history.length} entrée(s) d'historique.\n\n` +
+      `Les données actuelles seront effacées et remplacées par celles du fichier. Continuer ?`
+    );
+    if (!confirmed) return;
+
+    // Remplacement atomique : si une écriture échoue, IndexedDB annule la transaction.
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction(["wines", "history"], "readwrite");
+      const wineStore = transaction.objectStore("wines");
+      const historyStore = transaction.objectStore("history");
+
+      wineStore.clear();
+      historyStore.clear();
+      backup.wines.forEach(wine => wineStore.put(wine));
+      backup.history.forEach(item => historyStore.put(item));
+
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error("Import annulé."));
+    });
+
+    localStorage.setItem("demoLoaded", "true");
+    wines = await getAll("wines");
+    history = await getAll("history");
+    renderWines();
+    alert("Import terminé. Votre base de données a été remplacée avec succès.");
+  } catch (error) {
+    console.error("Erreur d'import :", error);
+    alert("Import impossible : " + (error.message || "fichier invalide"));
+  } finally {
+    // Permet de sélectionner à nouveau le même fichier si nécessaire.
+    event.target.value = "";
+  }
+}
+
