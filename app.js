@@ -528,6 +528,90 @@ function rotateCanvasToFile(sourceCanvas, degrees, filename) {
   return canvasToFile(canvas, filename);
 }
 
+function extractWineVintage(text) {
+  const match = String(text || "").match(/\b(19[5-9]\d|20[0-3]\d)\b/);
+  return match ? match[1] : "";
+}
+
+function normalizeWineColour(value) {
+  const colour = String(value || "").trim().toLowerCase();
+
+  if (!colour) return "";
+
+  if (colour.includes("red") || colour.includes("rouge")) return "Rouge";
+  if (colour.includes("white") || colour.includes("blanc")) return "Blanc";
+  if (colour.includes("ros") ) return "Rosé";
+  if (colour.includes("orange")) return "Orange";
+
+  return "";
+}
+
+async function lookupWineInELID(wineText, vintage) {
+  if (!wineText || !wineText.trim()) return null;
+
+  try {
+    const matchResponse = await fetch("https://elid.wine/api/v1/match", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        raw: wineText.trim(),
+        top_n: 3
+      })
+    });
+
+    if (!matchResponse.ok) {
+      throw new Error("ELID match : " + matchResponse.status);
+    }
+
+    const matchResult = await matchResponse.json();
+    const candidates = Array.isArray(matchResult.data) ? matchResult.data : [];
+    const best = candidates[0];
+
+    // Le score est un indice de classement, pas une probabilité.
+    // On ne remplit les champs que si la correspondance est suffisamment forte.
+    if (!best || typeof best.score !== "number" || best.score < 0.75 || !best.elid) {
+      return null;
+    }
+
+    const wineResponse = await fetch(
+      "https://elid.wine/api/v1/wines/" + encodeURIComponent(best.elid),
+      { headers: { "Accept": "application/json" } }
+    );
+
+    if (!wineResponse.ok) {
+      throw new Error("ELID fiche vin : " + wineResponse.status);
+    }
+
+    const wineResult = await wineResponse.json();
+    const data = wineResult.data || {};
+
+    // Le millésime n'est retenu que s'il est présent explicitement
+    // dans le nom récupéré et s'il existe dans les faits de cette fiche.
+    let confirmedVintage = "";
+    if (vintage && Array.isArray(data.facts)) {
+      const fact = data.facts.find(item => String(item.vintage) === String(vintage));
+      if (fact) confirmedVintage = String(fact.vintage);
+    }
+
+    return {
+      name: data.display_name || best.display_name || "",
+      domain: data.producer_name || best.producer_name || "",
+      region: data.region || "",
+      color: normalizeWineColour(data.colour || data.type || ""),
+      vintage: confirmedVintage,
+      score: best.score
+    };
+
+  } catch (error) {
+    // Si ELID est indisponible ou inaccessible, Open Food Facts reste utilisable.
+    console.warn("Recherche complémentaire ELID indisponible :", error);
+    return null;
+  }
+}
+
 async function lookupWineBarcode(code) {
   const status = document.getElementById("barcodeStatus");
 
@@ -538,9 +622,22 @@ async function lookupWineBarcode(code) {
   }
 
   try {
+    const fields = [
+      "product_name",
+      "product_name_fr",
+      "generic_name",
+      "generic_name_fr",
+      "brands",
+      "categories",
+      "categories_tags",
+      "labels",
+      "origins",
+      "countries"
+    ].join(",");
+
     const url = "https://world.openfoodfacts.org/api/v2/product/" +
       encodeURIComponent(code) +
-      ".json?fields=product_name,product_name_fr,generic_name,generic_name_fr,brands";
+      ".json?fields=" + encodeURIComponent(fields);
 
     const response = await fetch(url);
     if (!response.ok) throw new Error("Réponse serveur : " + response.status);
@@ -555,26 +652,72 @@ async function lookupWineBarcode(code) {
     }
 
     const product = result.product;
-    const productName = product.product_name_fr || product.product_name ||
-      product.generic_name_fr || product.generic_name || "";
+    const productName = (
+      product.product_name_fr ||
+      product.product_name ||
+      product.generic_name_fr ||
+      product.generic_name ||
+      ""
+    ).trim();
+
+    const brand = String(product.brands || "").trim();
+    const explicitVintage = extractWineVintage(productName);
+
+    // Première recherche : la base généraliste.
+    // Deuxième recherche : une base spécialisée dans le vin.
+    status.textContent = "Produit trouvé. Recherche des informations complémentaires sur le vin…";
+
+    const wineText = [brand, productName].filter(Boolean).join(" ");
+    const wineDetails = await lookupWineInELID(wineText, explicitVintage);
 
     const form = document.getElementById("wineForm");
     form.reset();
     editingId = null;
 
-    form.elements.name.value = productName.trim();
-    form.elements.domain.value = product.brands || "";
-    form.elements.region.value = "";
-    form.elements.vintage.value = "";
-    form.elements.color.value = "";
+    form.elements.name.value =
+      wineDetails?.name || productName;
+
+    form.elements.domain.value =
+      wineDetails?.domain || brand;
+
+    form.elements.region.value =
+      wineDetails?.region || "";
+
+    form.elements.vintage.value =
+      wineDetails?.vintage || "";
+
+    form.elements.color.value =
+      wineDetails?.color || "";
+
     form.elements.quantity.value = 1;
     form.elements.location.value = "";
     form.elements.endDate.value = "";
-    form.elements.comments.value = "Code-barres : " + code +
-      "\nSource : Open Food Facts. Informations à vérifier.";
     form.elements.photo.value = "";
 
-    document.querySelector("#wineModal h2").textContent = "Vérifier le vin scanné";
+    const extraInfo = [
+      "Code-barres : " + code,
+      "Source initiale : Open Food Facts",
+      wineDetails
+        ? "Correspondance vin : ELID.wine (score " +
+          wineDetails.score.toFixed(2) + ")"
+        : "Recherche ELID.wine : aucune correspondance suffisamment fiable",
+      "Informations à vérifier avant enregistrement."
+    ];
+
+    if (product.categories) {
+      extraInfo.push("Catégories Open Food Facts : " + product.categories);
+    }
+    if (product.origins) {
+      extraInfo.push("Origine indiquée : " + product.origins);
+    }
+    if (product.labels) {
+      extraInfo.push("Labels : " + product.labels);
+    }
+
+    form.elements.comments.value = extraInfo.join("\n");
+
+    document.querySelector("#wineModal h2").textContent =
+      "Vérifier le vin scanné";
 
     await closeBarcodeScanner();
     document.getElementById("wineModal").showModal();
@@ -582,8 +725,9 @@ async function lookupWineBarcode(code) {
     if (!productName.trim()) {
       alert("Le produit a été trouvé, mais son nom n'est pas renseigné. Complète la fiche avant de l'enregistrer.");
     }
+
   } catch (error) {
-    console.error("Recherche Open Food Facts impossible :", error);
+    console.error("Recherche du vin impossible :", error);
     await closeBarcodeScanner();
     alert("La recherche en ligne a échoué. Vérifie ta connexion Internet. Tu peux saisir le vin manuellement.");
     openModal();
