@@ -601,7 +601,11 @@ function renderHistory() {
       : date.toLocaleDateString("fr-FR");
 
     return `
-      <article class="wine-card">
+      <article class="wine-card" style="position:relative; padding-top:42px;">
+        <button class="wine-icon-button delete-icon" type="button"
+          style="position:absolute; top:6px; left:6px;"
+          onclick="deleteHistoryEntry(${item.id})"
+          aria-label="Supprimer cette consommation" title="Supprimer cette consommation">🗑️</button>
         ${photo}
         <div class="wine-info">
           <h3>${escapeHTML(item.name)}</h3>
@@ -612,6 +616,28 @@ function renderHistory() {
       </article>
     `;
   }).join("") || "<p class='muted'>Aucune consommation enregistrée.</p>";
+}
+
+async function deleteHistoryEntry(id) {
+  const item = history.find(entry => entry.id === id);
+  if (!item) return;
+
+  if (!confirm(`Supprimer définitivement cette consommation de « ${item.name} » de l'historique ?\n\nLe stock de l'inventaire ne sera pas modifié.`)) return;
+
+  try {
+    await new Promise((resolve, reject) => {
+      const transaction = db.transaction("history", "readwrite");
+      transaction.objectStore("history").delete(id);
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+    history = await getAll("history");
+    renderHistory();
+  } catch (error) {
+    console.error(error);
+    alert("Erreur lors de la suppression de cette consommation.");
+  }
 }
 
 // 12. DÉMARRAGE
