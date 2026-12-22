@@ -282,6 +282,7 @@ function openWineDetails(id) {
     ["Couleur", wine.color],
     ["Région", wine.region],
     ["Année", wine.vintage || "Sans millésime"],
+    ["Prix unitaire", formatEuro(wine.price)],
     ["Quantité", `${wine.quantity} bouteille(s)`],
     ["Emplacement", wine.location || "Non défini"],
     ["Garde jusqu'au", wine.endDate || "Non renseignée"]
@@ -332,6 +333,13 @@ function normalizeSearch(value) {
     .replace(/\s+/g, " ");
 }
 
+function formatEuro(value) {
+  if (value === null || value === undefined || value === "") return "Non renseigné";
+  const price = Number(value);
+  if (!Number.isFinite(price) || price < 0) return "Non renseigné";
+  return price.toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
+}
+
 function renderWines() {
   if (!db) return;
 
@@ -369,6 +377,14 @@ function renderWines() {
 
   document.getElementById("totalWines").textContent =
     wines.length;
+
+  const cellarValue = wines.reduce((sum, wine) => {
+    const unitPrice = Number(wine.price);
+    const quantity = Number(wine.quantity) || 0;
+    return sum + (Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice * quantity : 0);
+  }, 0);
+  const cellarValueElement = document.getElementById("cellarValue");
+  if (cellarValueElement) cellarValueElement.textContent = formatEuro(cellarValue);
 
   renderHistory();
 }
@@ -421,6 +437,7 @@ document.getElementById("wineForm").addEventListener(
       vintage: data.get("vintage"),
       color: data.get("color"),
       quantity: Number(data.get("quantity")),
+      price: data.get("price") === "" ? null : Number(data.get("price")),
       location: data.get("location"),
       endDate: data.get("endDate"),
       comments: (data.get("comments") || "").trim(),
@@ -428,8 +445,8 @@ document.getElementById("wineForm").addEventListener(
     };
 
     if (!wine.name || !Number.isInteger(wine.quantity) ||
-        wine.quantity < 1) {
-      alert("Vérifiez le nom et la quantité : elle doit être au moins égale à 1.");
+        wine.quantity < 1 || (wine.price !== null && (!Number.isFinite(wine.price) || wine.price < 0))) {
+      alert("Vérifiez le nom, la quantité et le prix (qui doit être positif ou nul).");
       return;
     }
 
@@ -463,7 +480,7 @@ function editWine(id) {
 
   for (const field of [
     "name", "domain", "region", "vintage",
-    "color", "quantity", "location", "endDate", "comments"
+    "color", "quantity", "price", "location", "endDate", "comments"
   ]) {
     form.elements[field].value = wine[field] ?? "";
   }
