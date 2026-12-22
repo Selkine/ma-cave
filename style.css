@@ -313,7 +313,6 @@ dialog::backdrop {
   right: 10px;
 }
 
-
 /* Cartes de vins simplifiées et fiche détaillée */
 .wine-card-clickable { cursor: pointer; min-height: 85px; }
 .wine-card-clickable:focus-visible { outline: 2px solid var(--wine); outline-offset: 3px; }
@@ -334,3 +333,104 @@ dialog::backdrop {
 .wine-details-modal { position: relative; padding-top: 58px; }
 .wine-details-toolbar { position: absolute; top: 12px; left: 12px; right: 12px; height: 36px; }
 .wine-details-toolbar .wine-icon-button { top: 0; }
+
+
+/* Recherche avancée */
+.search-filter-row {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+  margin: 20px 0 5px;
+}
+.search-filter-row #searchInput {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.advanced-filter-button {
+  flex: 0 0 auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: white;
+  color: var(--wine);
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+.advanced-filter-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin: 10px 0 14px;
+}
+.advanced-filter-panel[hidden] { display: none; }
+.advanced-filter-heading,
+.advanced-filter-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.filter-close {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 25px;
+  cursor: pointer;
+}
+.advanced-filter-groups {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.filter-group {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px;
+  margin: 0;
+}
+.filter-group legend {
+  padding: 0 5px;
+  font-size: 13px;
+  font-weight: bold;
+}
+.filter-options {
+  display: grid;
+  gap: 7px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+.filter-option {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.filter-option input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--wine);
+}
+.filter-empty {
+  color: var(--muted);
+  font-size: 12px;
+}
+.advanced-filter-actions { margin-top: 12px; }
+.filter-clear {
+  border: 0;
+  background: #f0ece7;
+  color: var(--wine);
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-weight: bold;
+  cursor: pointer;
+}
+@media (max-width: 420px) {
+  .advanced-filter-groups { grid-template-columns: 1fr; }
+  .advanced-filter-button { padding: 0 10px; font-size: 13px; }
+}
