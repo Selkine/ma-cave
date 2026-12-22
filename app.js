@@ -257,6 +257,7 @@ function wineCard(w) {
         <h3>${escapeHTML(w.name)}</h3>
         <p>${escapeHTML(w.color || "Couleur non précisée")}</p>
         <p>${escapeHTML(w.region || "Région non précisée")}</p>
+        <p>${escapeHTML(w.grape || "Cépage non renseigné")}</p>
         <p>${escapeHTML(vintage)}</p>
       </div>
     </article>
@@ -281,6 +282,7 @@ function openWineDetails(id) {
     ["Domaine", wine.domain],
     ["Couleur", wine.color],
     ["Région", wine.region],
+    ["Cépage", wine.grape || "Non renseigné"],
     ["Année", wine.vintage || "Sans millésime"],
     ["Prix unitaire", formatEuro(wine.price)],
     ["Quantité", `${wine.quantity} bouteille(s)`],
@@ -353,6 +355,7 @@ function renderWines() {
       w.name,
       w.domain,
       w.region,
+      w.grape,
       w.vintage,
       w.color,
       w.location,
@@ -434,6 +437,7 @@ document.getElementById("wineForm").addEventListener(
       name: data.get("name").trim(),
       domain: data.get("domain"),
       region: data.get("region"),
+      grape: data.get("grape"),
       vintage: data.get("vintage"),
       color: data.get("color"),
       quantity: Number(data.get("quantity")),
@@ -479,7 +483,7 @@ function editWine(id) {
   const form = document.getElementById("wineForm");
 
   for (const field of [
-    "name", "domain", "region", "vintage",
+    "name", "domain", "region", "grape", "vintage",
     "color", "quantity", "price", "location", "endDate", "comments"
   ]) {
     form.elements[field].value = wine[field] ?? "";
@@ -546,6 +550,7 @@ async function consumeWine(id) {
     name: wine.name,
     domain: wine.domain,
     region: wine.region,
+    grape: wine.grape,
     vintage: wine.vintage,
     color: wine.color,
     location: wine.location,
@@ -608,6 +613,7 @@ function renderHistory() {
     const details = [
       item.domain,
       item.region,
+      item.grape,
       item.color,
       item.location ? `Emplacement : ${item.location}` : ""
     ].filter(Boolean).map(escapeHTML).join(" · ");
