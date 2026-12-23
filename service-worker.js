@@ -4,7 +4,8 @@ const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./style.css",
-  "./app.js"
+  "./app.js",
+  "./recherche-avancee.js",
 ];
 
 // Installation : enregistrer les fichiers essentiels.
