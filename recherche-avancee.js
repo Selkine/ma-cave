@@ -10,7 +10,7 @@
 
   const fields = [
     { key: "color", label: "Couleur", get: w => w.color },
-    { key: "grape", label: "Cépage", get: w => w.grape },
+    { key: "grape", label: "Cépage/Appellation", get: w => w.grape },
     { key: "vintage", label: "Millésime", get: w => w.vintage },
     { key: "region", label: "Région", get: w => w.region }
   ];
