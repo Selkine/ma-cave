@@ -684,7 +684,7 @@ async function checkForUpdates() {
       status.textContent = "Service de mise à jour indisponible.";
       return;
     }
-
+    await registration.update();
     const worker = registration.active;
 
     const handleMessage = event => {
