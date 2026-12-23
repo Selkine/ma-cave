@@ -1,11 +1,10 @@
-const CACHE_NAME = "ma-cave-selkine-v5";
+const CACHE_NAME = "ma-cave-selkine-v4";
 
 const FILES_TO_CACHE = [
   "./",
   "./index.html",
   "./style.css",
-  "./app.js",
-  "./recherche-avancee.js",
+  "./app.js"
 ];
 
 // Installation : enregistrer les fichiers essentiels.
