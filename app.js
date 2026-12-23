@@ -257,7 +257,7 @@ function wineCard(w) {
         <h3>${escapeHTML(w.name)}</h3>
         <p>${escapeHTML(w.color || "Couleur non précisée")}</p>
         <p>${escapeHTML(w.region || "Région non précisée")}</p>
-        <p>${escapeHTML(w.grape || "Cépage non renseigné")}</p>
+        <p>${escapeHTML(w.grape || "Cépage/Appellation non renseigné")}</p>
         <p>${escapeHTML(vintage)}</p>
       </div>
     </article>
@@ -282,7 +282,7 @@ function openWineDetails(id) {
     ["Domaine", wine.domain],
     ["Couleur", wine.color],
     ["Région", wine.region],
-    ["Cépage", wine.grape || "Non renseigné"],
+    ["Cépage/Appellation", wine.grape || "Non renseigné"],
     ["Année", wine.vintage || "Sans millésime"],
     ["Prix unitaire", formatEuro(wine.price)],
     ["Quantité", `${wine.quantity} bouteille(s)`],
