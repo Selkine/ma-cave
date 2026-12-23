@@ -278,8 +278,7 @@ function openWineDetails(id) {
 
   const photo = winePhoto(wine.photo, wine.color);
   const details = [
-    ["Nom", wine.name],
-    ["Domaine", wine.domain],
+    ["Nom/Domaine", wine.name],
     ["Couleur", wine.color],
     ["Région", wine.region],
     ["Cépage/Appellation", wine.grape || "Non renseigné"],
@@ -353,7 +352,6 @@ function renderWines() {
   const filtered = wines.filter(w => {
     const searchableText = normalizeSearch([
       w.name,
-      w.domain,
       w.region,
       w.grape,
       w.vintage,
@@ -435,7 +433,6 @@ document.getElementById("wineForm").addEventListener(
     const wine = {
       id: editingId || Date.now(),
       name: data.get("name").trim(),
-      domain: data.get("domain"),
       region: data.get("region"),
       grape: data.get("grape"),
       vintage: data.get("vintage"),
@@ -483,7 +480,7 @@ function editWine(id) {
   const form = document.getElementById("wineForm");
 
   for (const field of [
-    "name", "domain", "region", "grape", "vintage",
+    "name", "region", "grape", "vintage",
     "color", "quantity", "price", "location", "endDate", "comments"
   ]) {
     form.elements[field].value = wine[field] ?? "";
@@ -548,7 +545,6 @@ async function consumeWine(id) {
     id: Date.now(),
     wineId: wine.id,
     name: wine.name,
-    domain: wine.domain,
     region: wine.region,
     grape: wine.grape,
     vintage: wine.vintage,
@@ -611,7 +607,6 @@ function renderHistory() {
   container.innerHTML = sorted.map(item => {
     const photo = winePhoto(item.photo, item.color);
     const details = [
-      item.domain,
       item.region,
       item.grape,
       item.color,
@@ -991,7 +986,7 @@ async function importDatabaseBackup(event) {
 
     const filtered = wines.filter(w => {
       const searchableText = norm([
-        w.name, w.domain, w.region, w.grape, w.vintage,
+        w.name, w.region, w.grape, w.vintage,
         w.color, w.location, w.comments
       ].join(" "));
 
@@ -1002,6 +997,12 @@ async function importDatabaseBackup(event) {
       });
       return matchesText && matchesFilters;
     });
+
+    // Compteur des bouteilles affichées
+    const wineCountElement = document.getElementById("wineCount");
+    if (wineCountElement) {
+       wineCountElement.textContent = filtered.length;
+    }
 
     document.getElementById("wineList").innerHTML =
       filtered.map(wineCard).join("") ||

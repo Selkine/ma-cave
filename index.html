@@ -57,7 +57,9 @@
     </section>
 
     <section id="inventory" class="page">
-      <h1>Mes bouteilles</h1>
+      <h1>
+        Mes bouteilles (<span id="wineCount">(0)</span> références)
+      </h1>
       <input id="searchInput" type="search"
         placeholder="Rechercher un vin, domaine, région..."
         oninput="renderWines()">
@@ -127,12 +129,8 @@
           onclick="closeModal()">×</button>
       </div>
 
-      <label>Nom du vin *
+      <label>Nom/Domaine *
         <input name="name" required placeholder="Ex : Château Margaux">
-      </label>
-
-      <label>Domaine
-        <input name="domain" placeholder="Nom du domaine">
       </label>
 
       <label>Région
