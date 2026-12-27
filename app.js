@@ -61,6 +61,18 @@ async function initialize() {
     wines = await getAll("wines");
     history = await getAll("history");
 
+    // Nouvelle structure : un emplacement indépendant par bouteille.
+    // La première migration remet volontairement tous les anciens emplacements à vide.
+    for (const wine of wines) {
+      if (wine.locationVersion !== 2) {
+        wine.locations = Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
+        wine.location = "";
+        wine.locationVersion = 2;
+        await saveRecord("wines", wine);
+      }
+    }
+    wines = await getAll("wines");
+
     // Ajouter les vins de démonstration uniquement au premier lancement.
     // Les données déjà présentes dans IndexedDB ne sont pas modifiées.
 
@@ -111,6 +123,9 @@ async function initialize() {
       ];
 
       for (const wine of examples) {
+        wine.locations = Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
+        wine.location = "";
+        wine.locationVersion = 2;
         await saveRecord("wines", wine);
       }
 
@@ -175,9 +190,8 @@ function openModal() {
 
   const form = document.getElementById("wineForm");
   form.reset();
-  setLocationFields("");
-
   form.querySelector('input[name="quantity"]').value = 1;
+  renderLocationFields([null]);
 
   document.querySelector("#wineModal h2").textContent =
     "Ajouter un vin";
@@ -265,8 +279,7 @@ function wineCard(w) {
       </div>
 
       <div class="wine-location">
-        ${escapeHTML(w.location || "Non défini")
-          .replace(/, /g, "<br>")}
+        ${renderLocationSummary(w)}
       </div>
 
     </article>
@@ -294,7 +307,9 @@ function openWineDetails(id) {
     ["Année", wine.vintage || "Sans millésime"],
     ["Prix unitaire", formatEuro(wine.price)],
     ["Quantité", `${wine.quantity} bouteille(s)`],
-    ["Emplacement", wine.location || "Non défini"],
+    ["Emplacements", (wine.locations || []).map((location, index) =>
+      `Emplacement ${index + 1} : ${formatLocationDetailed(location) || "Non défini"}`
+    ).join("\n") || "Aucun emplacement renseigné"],
     ["Garde jusqu'au", wine.endDate || "Non renseignée"]
   ];
 
@@ -314,7 +329,7 @@ function openWineDetails(id) {
     <div class="wine-details-header">${photo}<h3>${escapeHTML(wine.name)}</h3></div>
     <div class="wine-details-fields">
       ${details.map(([label, value]) => `
-        <p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value)}</p>
+        <p><strong>${escapeHTML(label)} :</strong> ${escapeHTML(value).replace(/\n/g, "<br>")}</p>
       `).join("")}
     </div>
     <div class="wine-details-notes">
@@ -365,7 +380,7 @@ function renderWines() {
       w.grape,
       w.vintage,
       w.color,
-      w.location,
+      getWineLocationsText(w),
       w.comments
     ].join(" "));
 
@@ -448,15 +463,25 @@ document.getElementById("wineForm").addEventListener(
       color: data.get("color"),
       quantity: Number(data.get("quantity")),
       price: data.get("price") === "" ? null : Number(data.get("price")),
-      location: getLocationFromForm(data, oldWine?.location),
+      locations: getLocationRowsFromForm(),
+      location: "",
+      locationVersion: 2,
       endDate: data.get("endDate"),
       comments: (data.get("comments") || "").trim(),
       photo
     };
 
+    while (wine.locations.length < wine.quantity) wine.locations.push(null);
+    wine.locations = wine.locations.slice(0, wine.quantity);
+
     if (!wine.name || !Number.isInteger(wine.quantity) ||
         wine.quantity < 1 || (wine.price !== null && (!Number.isFinite(wine.price) || wine.price < 0))) {
       alert("Vérifiez le nom, la quantité et le prix (qui doit être positif ou nul).");
+      return;
+    }
+
+    if (!validateWineLocations(wine.locations)) {
+      alert("Un même emplacement ne peut pas être attribué à deux bouteilles. Vérifiez les emplacements sélectionnés.");
       return;
     }
 
@@ -495,7 +520,8 @@ function editWine(id) {
     form.elements[field].value = wine[field] ?? "";
   }
 
-  setLocationFields(wine.location);
+  renderLocationFields(Array.isArray(wine.locations) ? wine.locations :
+    Array(Math.max(1, Number(wine.quantity) || 1)).fill(null));
 
   // Le navigateur ne permet pas de préremplir un champ de type fichier.
   // Si aucune nouvelle photo n'est choisie, l'ancienne est conservée.
@@ -549,6 +575,9 @@ async function consumeWine(id) {
       wine.name + " ?")) return;
 
   const remainingQuantity = wine.quantity - 1;
+  const currentLocations = Array.isArray(wine.locations) ? [...wine.locations] :
+    Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
+  const consumedLocation = currentLocations.shift() || null;
 
   // Chaque bouteille consommée reçoit sa propre entrée d'historique.
   // La photo est copiée dans l'historique avant toute suppression de l'inventaire.
@@ -560,7 +589,7 @@ async function consumeWine(id) {
     grape: wine.grape,
     vintage: wine.vintage,
     color: wine.color,
-    location: wine.location,
+    location: formatLocation(consumedLocation),
     endDate: wine.endDate,
     photo: wine.photo || "",
     date: new Date().toISOString(),
@@ -583,7 +612,10 @@ async function consumeWine(id) {
       } else {
         wineStore.put({
           ...wine,
-          quantity: remainingQuantity
+          quantity: remainingQuantity,
+          locations: currentLocations,
+          location: "",
+          locationVersion: 2
         });
       }
 
@@ -669,40 +701,228 @@ async function deleteHistoryEntry(id) {
   }
 }
 
-// EMPLACEMENT : menus déroulants (compatible avec les anciennes fiches)
-function initLocationMenus() {
-  const form = document.getElementById("wineForm");
-  for (const [name, max] of [["shelf", 10], ["row", 15], ["slot", 12]]) {
-    const select = form.elements[name];
-    if (!select) continue;
-    select.innerHTML = '<option value="">Sélectionner</option>';
-    for (let n = 1; n <= max; n++) {
-      select.add(new Option(String(n), String(n)));
+// EMPLACEMENTS INDIVIDUELS : une ligne par bouteille.
+const LOCATION_SHELVES = Array.from({ length: 10 }, (_, i) => String(i + 1));
+const LOCATION_ROWS = "ABCDEFGHIJKLMNO".split("");
+const LOCATION_SLOTS = Array.from({ length: 12 }, (_, i) => String(i + 1));
+
+function normalizeLocation(location) {
+  if (!location) return null;
+  const shelf = String(location.shelf ?? "");
+  const row = String(location.row ?? "").toUpperCase();
+  const slot = String(location.slot ?? "");
+  return shelf && row && slot ? { shelf, row, slot } : null;
+}
+
+function locationKey(location) {
+  const loc = normalizeLocation(location);
+  return loc ? `${loc.shelf}|${loc.row}|${loc.slot}` : "";
+}
+
+function formatLocation(location) {
+  const loc = normalizeLocation(location);
+  return loc ? `E${loc.shelf} R${loc.row} C${loc.slot}` : "";
+}
+
+function formatLocationDetailed(location) {
+  const loc = normalizeLocation(location);
+  return loc
+    ? `Étagère ${loc.shelf}, Rang ${loc.row}, Casier ${loc.slot}`
+    : "";
+}
+
+function getWineLocationsText(wine) {
+  return (Array.isArray(wine.locations) ? wine.locations : [])
+    .map(formatLocation).filter(Boolean).join(" ");
+}
+
+function renderLocationSummary(wine) {
+  const quantity = Math.max(0, Number(wine.quantity) || 0);
+  const locations = Array.isArray(wine.locations) ? wine.locations : [];
+  return Array.from({ length: quantity }, (_, index) => {
+    const formatted = formatLocation(locations[index]);
+    return `<div class="wine-location-line">${escapeHTML(formatted || "E– R– C–")}</div>`;
+  }).join("");
+}
+
+function getOccupiedLocationKeys(exceptWineId = editingId) {
+  const occupied = new Set();
+  for (const wine of wines) {
+    if (wine.id === exceptWineId) continue;
+    for (const location of (Array.isArray(wine.locations) ? wine.locations : [])) {
+      const key = locationKey(location);
+      if (key) occupied.add(key);
     }
   }
+  return occupied;
 }
 
-function setLocationFields(location) {
-  const form = document.getElementById("wineForm");
-  const value = String(location || "");
-  const fields = [["shelf", "étagère", 10], ["row", "rang", 15], ["slot", "casier", 12]];
-  for (const [name, label, max] of fields) {
-    const select = form.elements[name];
-    if (!select) continue;
-    const match = value.match(new RegExp(label + "\\s*(\\d+)", "i"));
-    const n = match ? Number(match[1]) : 0;
-    select.value = n >= 1 && n <= max ? String(n) : "";
+function getLocationRowsFromForm() {
+  const container = document.getElementById("locationFields");
+  if (!container) return [];
+  return [...container.querySelectorAll(".location-entry")].map(entry => {
+    const shelf = entry.querySelector('[data-part="shelf"]').value;
+    const row = entry.querySelector('[data-part="row"]').value;
+    const slot = entry.querySelector('[data-part="slot"]').value;
+    return shelf && row && slot ? { shelf, row, slot } : null;
+  });
+}
+
+function validateWineLocations(locations) {
+  const occupied = getOccupiedLocationKeys();
+  const seen = new Set();
+  for (const location of locations) {
+    const key = locationKey(location);
+    if (!key) continue;
+    if (occupied.has(key) || seen.has(key)) return false;
+    seen.add(key);
   }
+  return true;
 }
 
-function getLocationFromForm(data, previousLocation) {
-  const parts = [["shelf", "Étagère"], ["row", "Rang"], ["slot", "Casier"]]
-    .filter(([name]) => data.get(name))
-    .map(([name, label]) => `${label} ${data.get(name)}`);
-  // Préserver un ancien emplacement libre si aucun menu ne le reconnaît.
-  const previous = String(previousLocation || "");
-  const recognized = /(?:étagère|rang|casier)\s*\d+/i.test(previous);
-  return parts.length ? parts.join(", ") : (recognized ? "" : previous);
+function makeLocationSelect(part, label, options, selected, disabled = false) {
+  const select = document.createElement("select");
+  select.dataset.part = part;
+  select.setAttribute("aria-label", label);
+  select.disabled = disabled;
+  const placeholder = { shelf: "Étagère", row: "Rang", slot: "Casier" }[part] || label;
+  select.innerHTML = `<option value="">${disabled ? "Choisir d'abord" : placeholder}</option>` +
+    options.map(value => `<option value="${escapeHTML(value)}">${escapeHTML(value)}</option>`).join("");
+  if (selected && options.includes(String(selected))) select.value = String(selected);
+  return select;
+}
+
+function renderLocationFields(savedLocations = null) {
+  const container = document.getElementById("locationFields");
+  const quantityInput = document.querySelector('#wineForm [name="quantity"]');
+  if (!container || !quantityInput) return;
+
+  const quantity = Math.max(1, Math.min(500, Number(quantityInput.value) || 1));
+  const previous = Array.isArray(savedLocations) ? savedLocations : getLocationRowsFromForm();
+  const locations = Array.from({ length: quantity }, (_, index) => normalizeLocation(previous[index]));
+  container.innerHTML = "";
+
+  locations.forEach((location, index) => {
+    const entry = document.createElement("div");
+    entry.className = "location-entry";
+    entry.dataset.index = String(index);
+
+    const heading = document.createElement("strong");
+    heading.className = "location-entry-title";
+    heading.textContent = `Emplacement ${index + 1}`;
+    entry.appendChild(heading);
+
+    const controls = document.createElement("div");
+    controls.className = "location-selects";
+    const shelf = makeLocationSelect("shelf", `Étagère emplacement ${index + 1}`, LOCATION_SHELVES, location?.shelf || "");
+    const row = makeLocationSelect("row", `Rang emplacement ${index + 1}`, LOCATION_ROWS, location?.row || "", !location?.shelf);
+    const slot = makeLocationSelect("slot", `Casier emplacement ${index + 1}`, LOCATION_SLOTS, location?.slot || "", !(location?.shelf && location?.row));
+    [
+      ["Étagère", shelf],
+      ["Rang", row],
+      ["Casier", slot]
+    ].forEach(([label, select]) => {
+      const field = document.createElement("div");
+      field.className = "location-select-field";
+
+      const title = document.createElement("label");
+      title.className = "location-select-label";
+      title.textContent = label;
+
+      field.append(title, select);
+      controls.appendChild(field);
+    });
+    entry.appendChild(controls);
+    container.appendChild(entry);
+
+    shelf.addEventListener("change", () => {
+      row.value = "";
+      slot.value = "";
+      refreshLocationAvailability();
+    });
+    row.addEventListener("change", () => {
+      slot.value = "";
+      refreshLocationAvailability();
+    });
+    slot.addEventListener("change", refreshLocationAvailability);
+  });
+
+  refreshLocationAvailability();
+}
+
+function refreshLocationAvailability() {
+  const container = document.getElementById("locationFields");
+  if (!container) return;
+  const entries = [...container.querySelectorAll(".location-entry")];
+  const baseOccupied = getOccupiedLocationKeys();
+
+  entries.forEach((entry, index) => {
+    const shelfSelect = entry.querySelector('[data-part="shelf"]');
+    const rowSelect = entry.querySelector('[data-part="row"]');
+    const slotSelect = entry.querySelector('[data-part="slot"]');
+    const current = {
+      shelf: shelfSelect.value,
+      row: rowSelect.value,
+      slot: slotSelect.value
+    };
+
+    // Les sélections des autres lignes du même formulaire sont également réservées.
+    const occupied = new Set(baseOccupied);
+    entries.forEach((other, otherIndex) => {
+      if (otherIndex === index) return;
+      const s = other.querySelector('[data-part="shelf"]').value;
+      const r = other.querySelector('[data-part="row"]').value;
+      const c = other.querySelector('[data-part="slot"]').value;
+      if (s && r && c) occupied.add(`${s}|${r}|${c}`);
+    });
+
+    const isFree = (s, r, c) => !occupied.has(`${s}|${r}|${c}`) ||
+      (current.shelf === s && current.row === r && current.slot === c);
+
+    const availableShelves = LOCATION_SHELVES.filter(s =>
+      LOCATION_ROWS.some(r => LOCATION_SLOTS.some(c => isFree(s, r, c)))
+    );
+    const availableRows = current.shelf ? LOCATION_ROWS.filter(r =>
+      LOCATION_SLOTS.some(c => isFree(current.shelf, r, c))
+    ) : [];
+    const availableSlots = current.shelf && current.row
+      ? LOCATION_SLOTS.filter(c => isFree(current.shelf, current.row, c)) : [];
+
+    const updateSelect = (select, part, label, options, selected, disabled) => {
+      const value = selected && (options.includes(selected) ||
+        (part === "shelf" && selected)) ? selected : "";
+      const replacement = makeLocationSelect(part, label, options, value, disabled);
+      select.replaceWith(replacement);
+      return replacement;
+    };
+
+    const newShelf = updateSelect(shelfSelect, "shelf", `Étagère emplacement ${index + 1}`,
+      availableShelves, current.shelf, false);
+    const newRow = updateSelect(rowSelect, "row", `Rang emplacement ${index + 1}`,
+      availableRows, current.row, !current.shelf);
+    const newSlot = updateSelect(slotSelect, "slot", `Casier emplacement ${index + 1}`,
+      availableSlots, current.slot, !(current.shelf && current.row));
+
+    // Les événements doivent être réattachés après remplacement des listes.
+    newShelf.addEventListener("change", () => {
+      newRow.value = "";
+      newSlot.value = "";
+      refreshLocationAvailability();
+    });
+    newRow.addEventListener("change", () => {
+      newSlot.value = "";
+      refreshLocationAvailability();
+    });
+    newSlot.addEventListener("change", refreshLocationAvailability);
+  });
+}
+
+function initLocationMenus() {
+  const quantityInput = document.querySelector('#wineForm [name="quantity"]');
+  if (quantityInput) {
+    quantityInput.addEventListener("change", () => renderLocationFields());
+  }
+  renderLocationFields([null]);
 }
 
 initLocationMenus();
@@ -845,7 +1065,12 @@ async function importDatabaseBackup(event) {
 
       wineStore.clear();
       historyStore.clear();
-      backup.wines.forEach(wine => wineStore.put(wine));
+      backup.wines.forEach(wine => {
+        const cleanWine = wine.locationVersion === 2
+          ? wine
+          : { ...wine, locations: Array(Math.max(0, Number(wine.quantity) || 0)).fill(null), location: "", locationVersion: 2 };
+        wineStore.put(cleanWine);
+      });
       backup.history.forEach(item => historyStore.put(item));
 
       transaction.oncomplete = resolve;
@@ -878,12 +1103,13 @@ async function importDatabaseBackup(event) {
     location: new Set()
   };
 
+  let activeFilterField = null;
+
   const fields = [
     { key: "color", label: "Couleur", get: w => w.color },
     { key: "grape", label: "Cépage/Appellation", get: w => w.grape },
     { key: "vintage", label: "Millésime", get: w => w.vintage },
     { key: "region", label: "Région", get: w => w.region },
-    { key: "location", label: "Emplacement", get: w => w.location }
   ];
 
   const clean = value => String(value ?? "").trim();
@@ -933,7 +1159,7 @@ async function importDatabaseBackup(event) {
       </div>
       <div id="advancedFilterGroups" class="advanced-filter-groups"></div>
       <div class="advanced-filter-actions">
-        <button type="button" id="clearAdvancedFilters" class="filter-clear">Tout effacer</button>
+        <button type="button" id="clearAdvancedFilters" class="filter-clear">Effacer les filtres</button>
         <span id="advancedFilterCount" class="muted" aria-live="polite"></span>
       </div>`;
     const searchRow = document.getElementById("searchInput")?.parentElement;
@@ -943,6 +1169,7 @@ async function importDatabaseBackup(event) {
       panel.hidden = true;
     });
     panel.querySelector("#clearAdvancedFilters").addEventListener("click", () => {
+      activeFilterField = null;
       fields.forEach(field => filterState[field.key].clear());
       refreshAdvancedFilters();
       renderWines();
@@ -954,24 +1181,67 @@ async function importDatabaseBackup(event) {
     const panel = buildFilterPanel();
     const groups = panel.querySelector("#advancedFilterGroups");
 
-    groups.innerHTML = fields.map(field => {
-      const values = availableValues(field);
-      const selected = filterState[field.key];
-      const choices = values.map(([key, label]) => `
-        <label class="filter-option">
-          <input type="checkbox" data-filter="${field.key}" value="${escapeHTML(key)}"
-            ${selected.has(key) ? "checked" : ""}>
-          <span>${escapeHTML(label)}</span>
-        </label>`).join("");
+    if (!activeFilterField) {
+      groups.innerHTML = fields.map(field => {
+        const selected = filterState[field.key];
+        const selectedLabels = availableValues(field)
+          .filter(([key]) => selected.has(key))
+          .map(([, label]) => label);
+        const summary = selectedLabels.length
+          ? `<span class="filter-category-summary">${selectedLabels.map(escapeHTML).join(", ")}</span>`
+          : '<span class="filter-category-summary muted">Toutes les valeurs</span>';
 
-      return `
-        <fieldset class="filter-group">
-          <legend>${field.label}</legend>
-          <div class="filter-options">
-            ${choices || '<span class="filter-empty">Aucune valeur disponible</span>'}
-          </div>
-        </fieldset>`;
-    }).join("");
+        return `
+          <button type="button" class="filter-category-button" data-open-filter="${field.key}">
+            <span class="filter-category-text">
+              <strong>${escapeHTML(field.label)}</strong>
+              ${summary}
+            </span>
+            <span class="filter-category-arrow" aria-hidden="true">›</span>
+          </button>`;
+      }).join("");
+
+      groups.querySelectorAll("[data-open-filter]").forEach(button => {
+        button.addEventListener("click", () => {
+          activeFilterField = button.dataset.openFilter;
+          renderFilterGroups();
+        });
+      });
+      return;
+    }
+
+    const field = fields.find(item => item.key === activeFilterField);
+    if (!field) {
+      activeFilterField = null;
+      renderFilterGroups();
+      return;
+    }
+
+    const values = availableValues(field);
+    const selected = filterState[field.key];
+    const choices = values.map(([key, label]) => `
+      <label class="filter-option">
+        <input type="checkbox" data-filter="${field.key}" value="${escapeHTML(key)}"
+          ${selected.has(key) ? "checked" : ""}>
+        <span>${escapeHTML(label)}</span>
+      </label>`).join("");
+
+    groups.innerHTML = `
+      <button type="button" class="filter-back-button" id="backToFilterCategories">
+        ‹ Tous les critères
+      </button>
+      <div class="filter-values-heading">
+        <strong>${escapeHTML(field.label)}</strong>
+        <span class="muted">${selected.size ? `${selected.size} sélectionné(s)` : "Aucune sélection"}</span>
+      </div>
+      <div class="filter-options">
+        ${choices || '<span class="filter-empty">Aucune valeur disponible</span>'}
+      </div>`;
+
+    groups.querySelector("#backToFilterCategories").addEventListener("click", () => {
+      activeFilterField = null;
+      renderFilterGroups();
+    });
 
     groups.querySelectorAll('input[type="checkbox"][data-filter]').forEach(input => {
       input.addEventListener("change", () => {
@@ -982,9 +1252,6 @@ async function importDatabaseBackup(event) {
         renderWines();
       });
     });
-
-    panel.querySelector("#advancedFilterCount").textContent =
-      selectedFilterCount() ? `${selectedFilterCount()} critère(s) sélectionné(s)` : "Aucun filtre sélectionné";
   }
 
   function refreshAdvancedFilters() {
@@ -1038,7 +1305,7 @@ async function importDatabaseBackup(event) {
     const filtered = wines.filter(w => {
       const searchableText = norm([
         w.name, w.region, w.grape, w.vintage,
-        w.color, w.location, w.comments
+        w.color, getWineLocationsText(w), w.comments
       ].join(" "));
 
       const matchesText = searchWords.every(word => searchableText.includes(word));
@@ -1083,6 +1350,7 @@ async function importDatabaseBackup(event) {
   const originalShowPage = window.showPage;
   window.showPage = function showPageWithFilterReset(page, button) {
     if (page !== "inventory") {
+      activeFilterField = null;
       fields.forEach(field => filterState[field.key].clear());
       const panel = document.getElementById("advancedFilterPanel");
       if (panel) panel.hidden = true;

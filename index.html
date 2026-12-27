@@ -165,26 +165,10 @@
           inputmode="decimal" placeholder="Ex : 15,50">
       </label>
 
-      <fieldset>
-        <legend>Emplacement</legend>
-
-        <label>Étagère
-          <select name="shelf">
-            <option value="">Sélectionner</option>
-          </select>
-        </label>
-
-        <label>Rang
-          <select name="row">
-            <option value="">Sélectionner</option>
-          </select>
-        </label>
-
-        <label>Casier
-          <select name="slot">
-            <option value="">Sélectionner</option>
-          </select>
-        </label>
+      <fieldset class="locations-fieldset">
+        <legend>Emplacements des bouteilles</legend>
+        <p class="location-help">Choisissez un emplacement par bouteille. Les emplacements déjà occupés ne seront pas proposés.</p>
+        <div id="locationFields" class="location-fields"></div>
       </fieldset>
 
       <label>Fin de garde estimée
