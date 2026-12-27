@@ -175,6 +175,7 @@ function openModal() {
 
   const form = document.getElementById("wineForm");
   form.reset();
+  setLocationFields("");
 
   form.querySelector('input[name="quantity"]').value = 1;
 
@@ -252,7 +253,9 @@ function wineCard(w) {
       onclick="openWineDetails(${w.id})"
       onkeydown="if(event.key === 'Enter' || event.key === ' '){event.preventDefault();openWineDetails(${w.id});}"
       aria-label="Ouvrir la fiche de ${escapeHTML(w.name)}">
+
       ${photo}
+
       <div class="wine-info wine-summary">
         <h3>${escapeHTML(w.name)}</h3>
         <p>${escapeHTML(w.color || "Couleur non précisée")}</p>
@@ -260,6 +263,12 @@ function wineCard(w) {
         <p>${escapeHTML(w.grape || "Cépage/Appellation non renseigné")}</p>
         <p>${escapeHTML(vintage)}</p>
       </div>
+
+      <div class="wine-location">
+        ${escapeHTML(w.location || "Non défini")
+          .replace(/, /g, "<br>")}
+      </div>
+
     </article>
   `;
 }
@@ -439,7 +448,7 @@ document.getElementById("wineForm").addEventListener(
       color: data.get("color"),
       quantity: Number(data.get("quantity")),
       price: data.get("price") === "" ? null : Number(data.get("price")),
-      location: data.get("location"),
+      location: getLocationFromForm(data, oldWine?.location),
       endDate: data.get("endDate"),
       comments: (data.get("comments") || "").trim(),
       photo
@@ -481,10 +490,12 @@ function editWine(id) {
 
   for (const field of [
     "name", "region", "grape", "vintage",
-    "color", "quantity", "price", "location", "endDate", "comments"
+    "color", "quantity", "price", "endDate", "comments"
   ]) {
     form.elements[field].value = wine[field] ?? "";
   }
+
+  setLocationFields(wine.location);
 
   // Le navigateur ne permet pas de préremplir un champ de type fichier.
   // Si aucune nouvelle photo n'est choisie, l'ancienne est conservée.
@@ -658,6 +669,44 @@ async function deleteHistoryEntry(id) {
   }
 }
 
+// EMPLACEMENT : menus déroulants (compatible avec les anciennes fiches)
+function initLocationMenus() {
+  const form = document.getElementById("wineForm");
+  for (const [name, max] of [["shelf", 10], ["row", 15], ["slot", 12]]) {
+    const select = form.elements[name];
+    if (!select) continue;
+    select.innerHTML = '<option value="">Sélectionner</option>';
+    for (let n = 1; n <= max; n++) {
+      select.add(new Option(String(n), String(n)));
+    }
+  }
+}
+
+function setLocationFields(location) {
+  const form = document.getElementById("wineForm");
+  const value = String(location || "");
+  const fields = [["shelf", "étagère", 10], ["row", "rang", 15], ["slot", "casier", 12]];
+  for (const [name, label, max] of fields) {
+    const select = form.elements[name];
+    if (!select) continue;
+    const match = value.match(new RegExp(label + "\\s*(\\d+)", "i"));
+    const n = match ? Number(match[1]) : 0;
+    select.value = n >= 1 && n <= max ? String(n) : "";
+  }
+}
+
+function getLocationFromForm(data, previousLocation) {
+  const parts = [["shelf", "Étagère"], ["row", "Rang"], ["slot", "Casier"]]
+    .filter(([name]) => data.get(name))
+    .map(([name, label]) => `${label} ${data.get(name)}`);
+  // Préserver un ancien emplacement libre si aucun menu ne le reconnaît.
+  const previous = String(previousLocation || "");
+  const recognized = /(?:étagère|rang|casier)\s*\d+/i.test(previous);
+  return parts.length ? parts.join(", ") : (recognized ? "" : previous);
+}
+
+initLocationMenus();
+
 // 12. DÉMARRAGE
 
 initialize();
@@ -825,14 +874,16 @@ async function importDatabaseBackup(event) {
     color: new Set(),
     grape: new Set(),
     vintage: new Set(),
-    region: new Set()
+    region: new Set(),
+    location: new Set()
   };
 
   const fields = [
     { key: "color", label: "Couleur", get: w => w.color },
     { key: "grape", label: "Cépage/Appellation", get: w => w.grape },
     { key: "vintage", label: "Millésime", get: w => w.vintage },
-    { key: "region", label: "Région", get: w => w.region }
+    { key: "region", label: "Région", get: w => w.region },
+    { key: "location", label: "Emplacement", get: w => w.location }
   ];
 
   const clean = value => String(value ?? "").trim();

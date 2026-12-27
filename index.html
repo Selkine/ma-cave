@@ -165,9 +165,27 @@
           inputmode="decimal" placeholder="Ex : 15,50">
       </label>
 
-      <label>Emplacement
-        <input name="location" placeholder="Ex : Étagère 1, casier 3">
-      </label>
+      <fieldset>
+        <legend>Emplacement</legend>
+
+        <label>Étagère
+          <select name="shelf">
+            <option value="">Sélectionner</option>
+          </select>
+        </label>
+
+        <label>Rang
+          <select name="row">
+            <option value="">Sélectionner</option>
+          </select>
+        </label>
+
+        <label>Casier
+          <select name="slot">
+            <option value="">Sélectionner</option>
+          </select>
+        </label>
+      </fieldset>
 
       <label>Fin de garde estimée
         <input name="endDate" type="date">

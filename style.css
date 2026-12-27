@@ -434,3 +434,25 @@ dialog::backdrop {
   .advanced-filter-groups { grid-template-columns: 1fr; }
   .advanced-filter-button { padding: 0 10px; font-size: 13px; }
 }
+.wine-card-clickable {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.wine-card-clickable .wine-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.wine-location {
+  margin-left: auto;
+  text-align: right;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1.5;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(128, 128, 128, 0.12);
+  flex-shrink: 0;
+}
