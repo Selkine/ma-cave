@@ -337,7 +337,7 @@ function openWineDetails(id) {
       <p>${wine.comments ? escapeHTML(wine.comments).replace(/\n/g, "<br>") : "Aucune note."}</p>
     </div>
     <div class="wine-details-actions">
-      <button type="button" onclick="consumeWine(${wine.id}); closeWineDetails();" ${wine.quantity <= 0 ? "disabled" : ""}>Consommer une bouteille</button>
+      <button type="button" onclick="closeWineDetails(); consumeWine(${wine.id});" ${wine.quantity <= 0 ? "disabled" : ""}>Consommer une bouteille</button>
     </div>
   `;
 
@@ -566,21 +566,104 @@ async function deleteWine(id) {
 
 // 10. CONSOMMER UNE BOUTEILLE
 
-async function consumeWine(id) {
+function consumeWine(id) {
   const wine = wines.find(w => w.id === id);
 
   if (!wine || wine.quantity <= 0) return;
 
+  const locations = Array.isArray(wine.locations)
+    ? [...wine.locations]
+    : Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
+
+  // Adapter la liste au nombre réel de bouteilles.
+  while (locations.length < wine.quantity) locations.push(null);
+  locations.length = wine.quantity;
+
+  // Si plusieurs bouteilles, demander laquelle est consommée.
+  if (wine.quantity > 1) {
+    let modal = document.getElementById("consumeLocationModal");
+
+    if (!modal) {
+      modal = document.createElement("dialog");
+      modal.id = "consumeLocationModal";
+      modal.className = "wine-details-modal";
+      document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = `
+      <div class="modal-heading">
+        <h2>Choisir la bouteille</h2>
+        <button class="close-button" type="button"
+          onclick="document.getElementById('consumeLocationModal').close()"
+          aria-label="Fermer">×</button>
+      </div>
+
+      <p>Quelle bouteille de <strong>${escapeHTML(wine.name)}</strong>
+      souhaitez-vous consommer ?</p>
+
+      <div class="consume-location-options">
+        ${locations.map((location, index) => `
+          <label class="consume-location-option">
+            <input type="radio" name="consumeLocation"
+              value="${index}" ${index === 0 ? "checked" : ""}>
+            <span>
+              <strong>Bouteille ${index + 1}</strong>
+              <span>
+                ${escapeHTML(
+                  formatLocationDetailed(location) || "Emplacement non défini"
+                )}
+              </span>
+            </span>
+          </label>
+        `).join("")}
+      </div>
+
+      <div class="wine-details-actions">
+        <button type="button" onclick="
+          const selected = document.querySelector(
+            'input[name=consumeLocation]:checked'
+          );
+          if (selected) {
+            const index = Number(selected.value);
+            document.getElementById('consumeLocationModal').close();
+            completeWineConsumption(${wine.id}, index);
+          }
+        ">Confirmer la consommation</button>
+      </div>
+    `;
+
+    modal.showModal();
+    return;
+  }
+
+  // Une seule bouteille : pas besoin de choisir un emplacement.
   if (!confirm("Confirmer la consommation d'une bouteille de " +
       wine.name + " ?")) return;
 
-  const remainingQuantity = wine.quantity - 1;
-  const currentLocations = Array.isArray(wine.locations) ? [...wine.locations] :
-    Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
-  const consumedLocation = currentLocations.shift() || null;
+  completeWineConsumption(id, 0);
+}
 
-  // Chaque bouteille consommée reçoit sa propre entrée d'historique.
-  // La photo est copiée dans l'historique avant toute suppression de l'inventaire.
+
+async function completeWineConsumption(id, locationIndex) {
+  const wine = wines.find(w => w.id === id);
+
+  if (!wine || wine.quantity <= 0) return;
+
+  const currentLocations = Array.isArray(wine.locations)
+    ? [...wine.locations]
+    : Array(Math.max(0, Number(wine.quantity) || 0)).fill(null);
+
+  while (currentLocations.length < wine.quantity) {
+    currentLocations.push(null);
+  }
+
+  const consumedLocation = currentLocations[locationIndex] || null;
+
+  // Retirer précisément l'emplacement de la bouteille choisie.
+  currentLocations.splice(locationIndex, 1);
+
+  const remainingQuantity = wine.quantity - 1;
+
   const record = {
     id: Date.now(),
     wineId: wine.id,
@@ -597,8 +680,6 @@ async function consumeWine(id) {
   };
 
   try {
-    // L'ajout à l'historique et la mise à jour/suppression de l'inventaire
-    // sont effectués dans une seule transaction.
     await new Promise((resolve, reject) => {
       const transaction = db.transaction(
         ["wines", "history"], "readwrite"

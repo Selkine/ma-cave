@@ -208,3 +208,40 @@ dialog::backdrop { background: rgba(0,0,0,0.5); }
 .location-select-field select {
   width: 100%;
 }
+
+/* Sélection de la bouteille à consommer */
+
+.consume-location-options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 20px 0;
+}
+
+.consume-location-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.consume-location-option input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.consume-location-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.consume-location-option > span > span {
+  color: var(--muted);
+  font-size: 13px;
+}
